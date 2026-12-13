@@ -28,9 +28,12 @@ class FilterConfig:
     mobile_only: re.Pattern[str]
     generic_swe: re.Pattern[str]
     generic_swe_exclude: re.Pattern[str]
+    backend: re.Pattern[str] | None
+    backend_exclude: re.Pattern[str] | None
     senior: re.Pattern[str]
     location_keep: set[str]
     location_flag: dict[str, str]
+    title_non_us: bool
     red_flag_mode: str
     red_flags: dict[str, re.Pattern[str]]
     citizen_with_clearance: re.Pattern[str]
@@ -55,9 +58,12 @@ class FilterConfig:
             mobile_only=_rx(t["mobile_only"]),
             generic_swe=_rx(t["generic_swe"]),
             generic_swe_exclude=_rx(t["generic_swe_exclude"]),
+            backend=_rx(t["backend"]) if t.get("backend") else None,
+            backend_exclude=_rx(t["backend_exclude"]) if t.get("backend_exclude") else None,
             senior=_rx(t["senior"]),
             location_keep=set(loc["keep"]),
             location_flag=dict(loc.get("flag") or {}),
+            title_non_us=bool(loc.get("title_non_us", False)),
             red_flag_mode=rf.get("mode", "drop"),
             red_flags={k: _rx(v) for k, v in rf["patterns"].items()},
             citizen_with_clearance=_rx(rf["citizen_with_clearance"]),
@@ -92,6 +98,9 @@ def classify_title(title: str, cfg: FilterConfig) -> Verdict:
     t1 = any(rx.search(t) for rx in cfg.tier1)  # explicitly web/frontend/fullstack
     t2 = any(rx.search(t) for rx in cfg.tier2)
     generic = bool(cfg.generic_swe.search(t)) and not cfg.generic_swe_exclude.search(t)
+    # Web backend (APIs, Node, Python, Java, Ruby, .NET...) is tier2 unless it is systems-level work
+    if not (t1 or t2 or generic) and cfg.backend and cfg.backend.search(t):
+        t2 = not (cfg.backend_exclude and cfg.backend_exclude.search(t))
     if cfg.mobile_only.search(t) and not t1:
         return Verdict(False, "title-mobile-only")
     if not (t1 or t2 or generic):
@@ -188,7 +197,9 @@ _NON_US = re.compile(
     r"australia|sydney|melbourne|new zealand|israel|tel aviv|uae|dubai|korea|seoul|china|hong kong|taiwan|"
     r"philippines|indonesia|vietnam|nigeria|kenya|south africa|estonia|romania|ukraine|czech|prague|"
     r"hungary|budapest|serbia|greece|turkey|istanbul|belgium|brussels|asia|africa|oceania|middle east|"
-    r"latin america|south america|central america|caribbean|anguilla|pakistan|bangladesh|egypt|malaysia|thailand)\b",
+    r"latin america|south america|central america|caribbean|anguilla|pakistan|bangladesh|egypt|malaysia|thailand|"
+    r"slovakia|bratislava|aveiro|porto|krak[oó]w|wroc[lł]aw|bucharest|bulgaria|sofia|croatia|zagreb|lithuania|"
+    r"vilnius|latvia|riga|slovenia|ljubljana)\b",
     re.I,
 )
 _REMOTE = re.compile(r"\b(remote|anywhere|distributed|work from home|wfh)\b", re.I)
@@ -237,6 +248,23 @@ def classify_location(location: str, remote: bool | None = None, country: str | 
     return best
 
 
+def title_names_non_us(title: str) -> bool:
+    """True when a job title names a non-US place and no US one: "Solutions Engineer (Japan)", "... - LATAM"."""
+    t = title or ""
+    if not _NON_US.search(t):
+        return False
+    return not (
+        _US_GENERIC.search(t) or _US_CITIES.search(t) or _US_STATE_NAME.search(t) or _MA.search(t) or _NC.search(t)
+    )
+
+
+def job_location_class(job: Job, cfg: FilterConfig) -> str:
+    loc = classify_location(job.location, job.remote, job.country)
+    if cfg.title_non_us and loc not in ("MA", "NC") and title_names_non_us(job.title):
+        return "non_us"
+    return loc
+
+
 # ---------------------------------------------------------------- red flags
 
 
@@ -254,7 +282,7 @@ def evaluate(job: Job, cfg: FilterConfig) -> Verdict:
     v = classify_title(job.title, cfg)
     if not v.keep:
         return v
-    loc = classify_location(job.location, job.remote, job.country)
+    loc = job_location_class(job, cfg)
     v.location_class = loc
     if loc not in cfg.location_keep:
         return Verdict(False, f"location:{loc}", v.match_tier, loc)

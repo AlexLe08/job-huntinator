@@ -3,7 +3,15 @@ import copy
 import pytest
 import yaml
 
-from jobscraper.filters import DEFAULT_PATH, FilterConfig, classify_location, classify_title, evaluate, red_flags
+from jobscraper.filters import (
+    DEFAULT_PATH,
+    FilterConfig,
+    classify_location,
+    classify_title,
+    evaluate,
+    job_location_class,
+    red_flags,
+)
 from jobscraper.models import Job
 
 RAW = yaml.safe_load(DEFAULT_PATH.read_text())
@@ -38,15 +46,29 @@ def cfg_with(**overrides):
         ("Sr. Software Engineer", 1, ["senior"]),
         ("Software Engineer, Frontend Infrastructure", 1, []),
         ("Mobile & Web Engineer", 1, []),
-        ("Solutions Engineer", 2, []),
-        ("Customer Support Engineer", 2, []),
-        ("Implementation Engineer", 2, []),
         ("QA Automation Engineer", 2, []),
-        ("Quality Assurance Engineer", 2, []),
         ("SDET", 2, []),
+        ("Software Engineer in Test", 2, []),
+        ("Software Engineer in Test (Playwright, TypeScript)", 1, []),
         ("Developer Advocate", 2, []),
+        ("Developer Experience Engineer", 2, []),
         ("DevRel Engineer, Agentic Infrastructure", 2, []),
-        ("Forward-Deployed Engineer", 2, []),
+        # task 06: real promoted rows that must stay tier1
+        ("Design Engineer, Notion.com", 1, []),
+        ("Senior Design Engineer", 1, ["senior"]),
+        ("T-Ads Software Engineer, React", 1, []),
+        ("Software Engineer I (TypeScript, React, AWS, AI-Assisted Development)", 1, []),
+        ("Software Engineer (JS/Node)", 1, []),
+        ("Engineer II, Software", 1, []),
+        ("Software Development Engineer II", 1, []),
+        ("Senior Software Development Engineer", 1, ["senior"]),
+        ("SW Development Engineer 2", 1, []),
+        ("SDE II", 1, []),
+        ("Developer Success Engineer", 2, []),
+        ("Front end web designer/developer", 1, []),
+        # task 06: frontend framework in an otherwise specialty title is tier1
+        ("Software Engineer - Java/React", 1, []),
+        ("Full-Stack Web Engineer (Vue.js + Python)", 1, []),
     ],
 )
 def test_title_keep(title, tier, flags):
@@ -76,13 +98,11 @@ def test_title_keep(title, tier, flags):
         ("iOS Engineer", "title-mobile-only"),
         ("Android Software Engineer", "title-mobile-only"),
         ("Senior Mobile Engineer", "title-mobile-only"),
-        ("Backend Engineer - Music", "title-no-match"),
-        ("Software Engineer, Backend", "title-swe-specialty"),
         ("Software Engineer - Machine Learning", "title-swe-specialty"),
         ("Software Engineer, Infrastructure", "title-swe-specialty"),
         ("Account Executive, Commercial", "title-no-match"),
         ("Product Manager", "title-exclude"),
-        ("Product Designer", "title-no-match"),
+        ("Product Designer", "title-exclude"),
     ],
 )
 def test_title_drop(title, reason_prefix):
@@ -91,9 +111,145 @@ def test_title_drop(title, reason_prefix):
     assert v.reason.startswith(reason_prefix), v.reason
 
 
-def test_solutions_architect_is_tier2_not_excluded():
-    v = classify_title("Solutions Architect", CFG)
-    assert v.keep and v.match_tier == 2
+# Task 06 (Dec 2026): 3 weeks of Scraper rows vs what was promoted to Leads. Each case is a real title that reached
+# the Scraper tab and was obviously wrong (or a tier2 family that was never promoted).
+@pytest.mark.parametrize(
+    "title, reason_prefix",
+    [
+        # tier2 families removed: ~230 rows, none promoted
+        ("Solutions Engineer", "title-no-match"),
+        ("Solutions Architect", "title-exclude"),
+        ("Customer Support Engineer", "title-no-match"),
+        ("Implementation Engineer", "title-no-match"),
+        ("Implementation Specialist", "title-no-match"),
+        ("Forward-Deployed Engineer", "title-no-match"),
+        ("Senior Customer Engineer, Enterprise - NYC Metro", "title-no-match"),
+        ("Quality Assurance Engineer", "title-no-match"),
+        ("QA Analyst (Manual)", "title-no-match"),
+        ("Coding Quality Analyst - Inpatient", "title-no-match"),
+        # "engineer N" alone matched every engineering discipline
+        ("Electrical Engineer III", "title-exclude"),
+        ("Construction Engineer III", "title-no-match"),
+        ("GRC Engineer II", "title-no-match"),
+        ("Sales Engineer 3 (Customer Success)", "title-no-match"),
+        ("Analytics Engineer 3", "title-no-match"),
+        ("Engineer III, Downstream Pilot Development", "title-no-match"),
+        # "design engineer" in hardware
+        ("Hardware Design Engineer, AI for Chip Design", "title-exclude"),
+        ("Frontend Chip Design Engineer", "title-exclude"),
+        ("RTL Design Engineer – Interconnect & Network Datapath", "title-exclude"),
+        ("Senior Mechanical Design Engineer", "title-exclude"),
+        ("3D Electrical Design Engineer III", "title-exclude"),
+        ("Harness / Interconnect Design Engineer (Flex)", "title-exclude"),
+        ("Renewables Design Engineer", "title-exclude"),
+        ("Senior Core Design Engineer", "title-exclude"),
+        ("Physical Security System Design Engineer", "title-exclude"),
+        # tier1 words in non-engineering titles
+        ("Full Time Front End Supervisor", "title-exclude"),
+        ("Senior Product Designer, Design Systems", "title-exclude"),
+        # postings aimed outside the US
+        ("Desenvolvedor Full Stack .NET (Angular)", "title-exclude"),
+        ("Senior Software Engineer (m/f/d)", "title-exclude"),
+        # generic SWE with a non-frontend specialty
+        ("Software Engineer, Inference Services - Multicloud", "title-swe-specialty"),
+        ("Senior Software Engineer, Compute (Temporal Cloud)", "title-swe-specialty"),
+        ("Software Engineer- Routing/Forwarding Engineer", "title-swe-specialty"),
+        ("Senior C++ Software Engineer", "title-swe-specialty"),
+        ("Senior Software Engineer, Manufacturing Test", "title-swe-specialty"),
+        ("Software Engineer, MLOps", "title-swe-specialty"),
+        ("Senior Software Engineer - Account Authentication", "title-swe-specialty"),
+        ("Sr. Software Engineer II, MacOS Sensor - CTIO (Hybrid)", "title-swe-specialty"),
+    ],
+)
+def test_task06_title_drops(title, reason_prefix):
+    v = classify_title(title, CFG)
+    assert not v.keep, f"{title} unexpectedly kept (tier {v.match_tier})"
+    assert v.reason.startswith(reason_prefix), v.reason
+
+
+# Task 06 follow-up (Alex): web backend that connects to full-stack work is kept as tier2; systems-level backend is not.
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Backend Engineer - Music",
+        "Software Engineer, Backend",
+        "Senior Backend Software Engineer - AI",
+        "Backend Software Engineer II, Funds Management",
+        "Senior Software Engineer (Backend, C#/.NET)",
+        "REMOTE Senior Software Engineer - C#, .NET/.NET Core, Linux",
+        "Software Engineer - Java/ Go, RestAPI - GNST",
+        "Senior Software Engineer (Ruby/Rails), MVR",
+        "NodeJS Services Developer",
+        "PHP Software Developer",
+        "Python Developer",
+        "API Engineer",
+    ],
+)
+def test_web_backend_is_tier2(title):
+    v = classify_title(title, CFG)
+    assert v.keep and v.match_tier == 2, f"{title}: {v.reason or v.match_tier}"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Backend Engineer, Infrastructure",
+        "Senior Software Engineer, Backend (Lakehouse Infra)",
+        "Senior Software Engineer - Storage Engine, Database Internals",
+        "Senior Software Engineer - Java & ETL Talend",
+        "Software Engineer - Low Level (C++)",
+        "Senior C++ Software Engineer",
+        "Backend Engineer, Machine Learning",
+        "Senior Software Engineer - SRE",
+        "API Support Engineer",
+        "Python Solutions Engineer",
+        "Go-to-Market Engineer",
+        "Salesforce Developer",
+    ],
+)
+def test_systems_backend_still_dropped(title):
+    assert not classify_title(title, CFG).keep
+
+
+def test_frontend_still_beats_backend():
+    assert classify_title("Full Stack Engineer (Node.js, React)", CFG).match_tier == 1
+
+
+def test_react_native_is_not_a_web_framework_match():
+    assert not classify_title("React Native Engineer", CFG).keep
+
+
+@pytest.mark.parametrize(
+    "title, location, expected",
+    [
+        ("Senior Customer Engineer (based in New Zealand)", "Distributed", "non_us"),
+        ("Senior Customer Engineer, Japan", "Hybrid", "non_us"),
+        ("Golang + React Fullstack Developer - Latin America, Remote", "Remote - Anguilla, United States", "non_us"),
+        ("Full Stack Engineer (China)", "Remote - Australia, United States", "non_us"),
+        ("Full Stack Developer - UX (Europe)", "Remote - Afghanistan, United States", "non_us"),
+        # a US place in the title wins
+        ("Frontend Engineer (US or Canada)", "Remote", "remote_unspecified"),
+        ("Full Stack Engineer - San Francisco or Melbourne", "San Francisco", "us_onsite"),
+        ("Software Engineer, New Mexico Office", "Remote", "remote_unspecified"),
+        # MA / NC locations are never overridden
+        ("Frontend Engineer, EMEA Products", "Boston, MA", "MA"),
+        # ordinary titles are untouched
+        ("Frontend Engineer", "Remote - United States", "us_remote"),
+    ],
+)
+def test_title_names_non_us_place(title, location, expected):
+    assert job_location_class(_job(title=title, location=location, remote=None), CFG) == expected
+
+
+def test_title_non_us_can_be_turned_off():
+    d = copy.deepcopy(RAW)
+    d["location"]["title_non_us"] = False
+    cfg = FilterConfig.from_dict(d)
+    assert job_location_class(_job(title="Customer Engineer, Japan", location="Hybrid"), cfg) == "unknown"
+
+
+def test_evaluate_drops_title_named_non_us():
+    assert evaluate(_job(title="Frontend Engineer (Singapore)", location="Hybrid"), CFG).reason == "location:non_us"
 
 
 def test_senior_drop_mode():
@@ -221,6 +377,9 @@ def test_more_swe_specialties_dropped(title):
         ("Remote - India, United States", "us_remote"),
         ("Remote - USA Only", "us_remote"),
         ("Remote - US Only", "us_remote"),
+        ("Bratislava, Slovakia", "non_us"),
+        ("Aveiro", "non_us"),
+        ("Kraków", "non_us"),
     ],
 )
 def test_remote_board_locations(location, expected):

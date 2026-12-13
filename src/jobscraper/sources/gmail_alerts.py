@@ -35,6 +35,10 @@ SKIP_TEXT = re.compile(
     re.I,
 )
 
+# LinkedIn "similar jobs" emails link their heading ("Jobs similar to <title> at <company>") to the job the
+# user viewed. That is not a new posting, so a card headed like this is dropped.
+SIMILAR_HEADING = re.compile(r"^jobs similar to\b", re.I)
+
 
 class MissingCredentials(RuntimeError):
     pass
@@ -224,6 +228,8 @@ def parse_alert_html(html: str, kind: str | None, received: datetime | None) -> 
         if not texts:
             continue  # e.g. an image-only link
         title, info = texts[0], texts[1:]
+        if SIMILAR_HEADING.match(title):
+            continue
         company, location = "", ""
         if info:
             if "·" in info[0]:

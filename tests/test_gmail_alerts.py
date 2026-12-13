@@ -132,6 +132,16 @@ def test_alumni_badge_is_never_a_title():
     assert [(j.title, j.company, j.location) for j in jobs] == [("UI Engineer", "Acme", "Remote")]
 
 
+def test_similar_jobs_heading_is_not_a_job():
+    # Task 06: the Scraper tab got a row titled "Jobs similar to Senior Front End Engineer at Chekhub" with no company.
+    html = (
+        '<a href="https://www.linkedin.com/comm/jobs/view/1/"><h2>Jobs similar to Senior Front End Engineer at Acme</h2></a>'
+        '<a href="https://www.linkedin.com/comm/jobs/view/2/"><p>UI Engineer</p><p>Beta · Remote</p></a>'
+    )
+    jobs = gmail_alerts.parse_alert_html(html, "linkedin", None)
+    assert [(j.id, j.title, j.company) for j in jobs] == [("linkedin:2", "UI Engineer", "Beta")]
+
+
 def test_card_text_does_not_leak_into_footer_or_skip_links():
     html = (
         '<a href="https://www.linkedin.com/comm/jobs/view/1/"><div>Frontend Engineer</div><p>Acme · Remote</p>'
