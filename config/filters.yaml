@@ -15,18 +15,17 @@ title:
     - '\bdesign engineer\b'
     - '\bfull ?stack\b'
     - '\bproduct engineer\b'
-    - '\b(react|javascript|typescript) (engineer|developer)\b'
-  tier2:                     # adjacent roles, ranked lower
-    - '\bsolutions? (engineer|architect)\b'
-    - '\bsupport engineer\b'
-    - '\bimplementation (engineer|consultant|specialist)\b'
-    - '\bforward deployed engineer\b'
-    - '\bcustomer engineer\b'
-    - '\b(qa|quality assurance|quality) (engineer|analyst)\b'
-    - '\b(test|qa|quality|software test) automation engineer\b|\bautomation (test|qa) engineer\b|\btest engineer\b'
-    - '\bsdet\b'
-    - '\bdeveloper (advocate|relations|experience)\b'
+    # An engineer/developer title naming a frontend language or framework: "Software Engineer, React",
+    # "Software Engineer I (TypeScript, React, AWS)", "Full-Stack Web Engineer (Vue.js + Python)"
+    - '^(?=.*\b(engineer|developer)\b).*\b(react(?! native)|angular|vue|svelte|next js|typescript|javascript)\b'
+  tier2:                     # adjacent roles, ranked lower. Trimmed 2026-12 (task 06): over 3 weeks only 1 of ~230
+                             # tier2 rows was promoted (a developer-experience role), so solutions/support/
+                             # implementation/customer/forward-deployed/manual-QA patterns were removed.
+    - '\bdeveloper (advocate|relations|experience|success|ecosystems?)\b'
     - '\bdevrel\b'
+    - '\bsdet\b'
+    - '\bsoftware (development )?engineer in test\b'
+    - '\b(test|qa|quality|software test) automation engineer\b|\bautomation (test|qa) engineer\b'
   exclude:                   # hard drop, checked before includes
     - '\bstaff\b'
     - '\bprincipal\b'
@@ -40,14 +39,26 @@ title:
     - '\bembedded\b'
     - '\bfirmware\b'
     - '\bdata scientist\b'
-    - '(?<!solutions )(?<!solution )\barchitect\b'   # solutions architect is tier2; other architects are too senior
+    - '\barchitect\b'
+    - '\bsupervisor\b'                             # "Front End Supervisor" (retail cashier lead)
+    # Designer titles ("Product Designer, Design Systems"), unless the title also says engineer/developer
+    - '^(?!.*\b(engineer|developer)\b).*\b(product|ux|ui|visual|graphic|brand|interaction) designer\b'
+    # Hardware / physical engineering: "Chip Design Engineer", "Mechanical Design Engineer", "Electrical Engineer III"
+    - '\b(hardware|chip|rtl|asic|fpga|silicon|pcb|analog|mechanical|optomechanical|electrical|substation|hvac)\b'
+    - '\b(physical|process|interconnect|harness|core|system|systems|renewables?|structural|civil|nuclear|lighting) design engineer\b'
+    # Non-English titles and EU gender markers: postings aimed outside the US ("Desenvolvedor Full Stack", "(m/f/d)")
+    - '\b(desenvolvedor|desenvolvedora|desarrollador|desarrolladora|entwickler|entwicklerin|d[eé]veloppeur|ontwikkelaar)\b|\b(m w d|m f d|f m d|w m d)\b'
   # Mobile titles are dropped unless the title also matches a tier1 web/frontend pattern
   # (e.g. "Mobile & Web Engineer" stays).
   mobile_only: '\b(ios|android|mobile|swift|kotlin)\b'
   # Generic "Software Engineer" titles count as tier1 unless they name a non-frontend specialty
   # (then they're dropped, or kept as tier2 if a tier2 pattern also matches).
-  generic_swe: '\b(software|product) (engineer|developer)\b|\bapplication developer\b|\bswe\b|\bengineer (i|ii|iii|1|2|3)\b'
-  generic_swe_exclude: '\b(back ?end|infrastructure|infra|platform|machine learning|ml|ai research|data|security|sre|site reliability|devops|network|systems|kernel|compiler|distributed|database|storage|gpu|hardware|robotics|game|graphics|audio|reliability|vulnerability|runtimes?|observability|identity|fraud|risk|crypto|blockchain|quant|trading)\b'
+  # "Engineer II" only counts when it is a software title ("Engineer II, Software"); a bare "Engineer III" also
+  # matched "Electrical Engineer III", "GRC Engineer II", "Sales Engineer 3".
+  generic_swe: '\b(software|product) (engineer|developer)\b|\b(software|sw) development engineer\b|\bsde\b|\bapplication developer\b|\bswe\b|\bengineer (i|ii|iii|1|2|3) software\b'
+  # Specialties that make a generic SWE title non-frontend. "test" demotes "Software Engineer in Test" to tier2.
+  # Single letters come from punctuation stripping: "C++" -> "c", ".NET" -> "net".
+  generic_swe_exclude: '\b(back ?end|infrastructure|infra|platform|machine learning|ml|mlops|ai research|data|security|sre|site reliability|devops|network|networking|systems|kernel|compiler|distributed|database|storage|gpu|hardware|robotics|game|graphics|audio|reliability|vulnerability|runtimes?|observability|identity|auth|authentication|iam|fraud|risk|crypto|blockchain|quant|trading|compute|inference|orchestration|pipelines?|routing|forwarding|virtualization|sensor|edge|anticheat|tokenomics|liquidity|bank rails|manufacturing|test|mainframe|java|c|net|rust|ruby|rails|golang|php|salesforce|servicenow|sterling)\b'
   senior: '\b(senior|sr)\b'
 
 location:
@@ -55,6 +66,10 @@ location:
   keep: [MA, NC, us_remote, us_onsite, remote_unspecified, unknown]
   # Classes that get a flag so the screener can double-check them
   flag: {remote_unspecified: 'loc?', unknown: 'loc?'}
+  # A title that names a non-US place and no US one ("Customer Engineer (based in Brisbane)", "Full Stack
+  # Developer - Latin America", "Full Stack Engineer (China)") makes the job non_us, whatever the location field
+  # says. Catches boards whose location is only a work model ("Hybrid", "Distributed") or a worldwide country list.
+  title_non_us: true
 
 red_flags:                   # scanned in the description text
   mode: drop                 # drop | flag

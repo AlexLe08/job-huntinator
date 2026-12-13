@@ -31,6 +31,7 @@ class FilterConfig:
     senior: re.Pattern[str]
     location_keep: set[str]
     location_flag: dict[str, str]
+    title_non_us: bool
     red_flag_mode: str
     red_flags: dict[str, re.Pattern[str]]
     citizen_with_clearance: re.Pattern[str]
@@ -58,6 +59,7 @@ class FilterConfig:
             senior=_rx(t["senior"]),
             location_keep=set(loc["keep"]),
             location_flag=dict(loc.get("flag") or {}),
+            title_non_us=bool(loc.get("title_non_us", False)),
             red_flag_mode=rf.get("mode", "drop"),
             red_flags={k: _rx(v) for k, v in rf["patterns"].items()},
             citizen_with_clearance=_rx(rf["citizen_with_clearance"]),
@@ -237,6 +239,23 @@ def classify_location(location: str, remote: bool | None = None, country: str | 
     return best
 
 
+def title_names_non_us(title: str) -> bool:
+    """True when a job title names a non-US place and no US one: "Solutions Engineer (Japan)", "... - LATAM"."""
+    t = title or ""
+    if not _NON_US.search(t):
+        return False
+    return not (
+        _US_GENERIC.search(t) or _US_CITIES.search(t) or _US_STATE_NAME.search(t) or _MA.search(t) or _NC.search(t)
+    )
+
+
+def job_location_class(job: Job, cfg: FilterConfig) -> str:
+    loc = classify_location(job.location, job.remote, job.country)
+    if cfg.title_non_us and loc not in ("MA", "NC") and title_names_non_us(job.title):
+        return "non_us"
+    return loc
+
+
 # ---------------------------------------------------------------- red flags
 
 
@@ -254,7 +273,7 @@ def evaluate(job: Job, cfg: FilterConfig) -> Verdict:
     v = classify_title(job.title, cfg)
     if not v.keep:
         return v
-    loc = classify_location(job.location, job.remote, job.country)
+    loc = job_location_class(job, cfg)
     v.location_class = loc
     if loc not in cfg.location_keep:
         return Verdict(False, f"location:{loc}", v.match_tier, loc)

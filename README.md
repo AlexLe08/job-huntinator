@@ -158,12 +158,13 @@ Everything lives in `config/filters.yaml`. Patterns are case-insensitive regexes
 |---|---|
 | `freshness_hours` | report window from first-seen (48) |
 | `senior_mode` | `flag` (keep, add "senior" to Flags) or `drop` |
-| `title.tier1` / `title.tier2` | strong vs adjacent title matches (Tier column shows `T1`/`T2`) |
+| `title.tier1` / `title.tier2` | strong vs adjacent title matches (Tier column shows `T1`/`T2`). Tier2 is only developer relations/experience and test automation (SDET, QA automation, SWE in Test) |
 | `title.generic_swe` + `generic_swe_exclude` | plain "Software Engineer" counts as T1 unless it names a non-frontend specialty (backend, ML, infra, …) |
-| `title.exclude` | hard drops (staff, principal, lead, manager, director, head of, intern, embedded, firmware, data scientist, …) |
+| `title.exclude` | hard drops (staff, principal, lead, manager, director, head of, intern, embedded, firmware, data scientist, architect, designer, hardware/chip/mechanical/electrical, non-English titles, …) |
 | `title.mobile_only` | iOS/Android titles are dropped unless they also mention web/frontend |
 | `location.keep` | classes to keep: `MA`, `NC`, `us_remote`, `us_onsite`, `remote_unspecified`, `unknown` (`non_us` is dropped) |
 | `location.flag` | classes that get a `loc?` flag (e.g. "Remote" with no country) |
+| `location.title_non_us` | a title naming a non-US place and no US one ("Customer Engineer, Japan", "Developer - LATAM") counts as `non_us` |
 | `red_flags` | 8+ years, clearance / TS/SCI, US-citizen-plus-clearance. `mode: drop` or `flag` |
 | `dedupe.title_similarity` | company + title fuzzy-match threshold for "already tracked" (0.85) |
 

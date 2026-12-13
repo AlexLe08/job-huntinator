@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .companies import Company
 from .dedupe import TrackerIndex
-from .filters import FilterConfig, classify_location, classify_title, evaluate
+from .filters import FilterConfig, classify_title, evaluate, job_location_class
 from .http import PartialFetch, PoliteClient
 from .models import Job
 from .sources.base import COMPANY_SOURCES, get_company_source
@@ -165,10 +165,7 @@ def select(
 
 
 def _passes_cheap_filters(job: Job, cfg: FilterConfig) -> bool:
-    return (
-        classify_title(job.title, cfg).keep
-        and classify_location(job.location, job.remote, job.country) in cfg.location_keep
-    )
+    return classify_title(job.title, cfg).keep and job_location_class(job, cfg) in cfg.location_keep
 
 
 def make_enricher(clients: dict[str, PoliteClient]) -> Callable[[Job, Company], None]:
