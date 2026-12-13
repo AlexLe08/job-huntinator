@@ -59,6 +59,13 @@ title:
   # Specialties that make a generic SWE title non-frontend. "test" demotes "Software Engineer in Test" to tier2.
   # Single letters come from punctuation stripping: "C++" -> "c", ".NET" -> "net".
   generic_swe_exclude: '\b(back ?end|infrastructure|infra|platform|machine learning|ml|mlops|ai research|data|security|sre|site reliability|devops|network|networking|systems|kernel|compiler|distributed|database|storage|gpu|hardware|robotics|game|graphics|audio|reliability|vulnerability|runtimes?|observability|identity|auth|authentication|iam|fraud|risk|crypto|blockchain|quant|trading|compute|inference|orchestration|pipelines?|routing|forwarding|virtualization|sensor|edge|anticheat|tokenomics|liquidity|bank rails|manufacturing|test|mainframe|java|c|net|rust|ruby|rails|golang|php|salesforce|servicenow|sterling)\b'
+  # Web backend that connects to full-stack work counts as tier2: an engineer/developer title that says backend,
+  # API or server-side, or names a web backend language/framework ("Software Engineer, Backend",
+  # "Software Engineer - Java/Go, REST API", "NodeJS Services Developer", "Senior Software Engineer (Ruby/Rails)").
+  backend: '^(?=.*\b(engineer|developer|engineering)\b).*(\bback ?end\b|\bapis?\b|\brest ?api\b|\bserver side\b|\b(node|nodejs|python|django|flask|fastapi|ruby|rails|java|spring|spring boot|golang|php|laravel|net|c#|elixir|scala)\b|\bgo\b(?! to market))'
+  # ...but not systems-level backend, which doesn't connect to full-stack work. "c" is C/C++ after punctuation
+  # stripping ("C#" keeps its "#").
+  backend_exclude: '\b(infrastructure|infra|kernel|compiler|storage|database internals|distributed systems|sre|site reliability|devops|reliability|observability|network|networking|routing|forwarding|gpu|hardware|robotics|graphics|machine learning|ml|mlops|inference|compute|big data|data engineer(ing)?|etl|lakehouse|warehouse|security|crypto|blockchain|quant|trading|low level|rust|runtimes?|virtualization|sensor|edge|build systems|bazel|mainframe|support|solutions?|sales|consultant|qa|quality)\b|\bc\b(?!#)'
   senior: '\b(senior|sr)\b'
 
 location:

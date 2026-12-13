@@ -160,6 +160,7 @@ Everything lives in `config/filters.yaml`. Patterns are case-insensitive regexes
 | `senior_mode` | `flag` (keep, add "senior" to Flags) or `drop` |
 | `title.tier1` / `title.tier2` | strong vs adjacent title matches (Tier column shows `T1`/`T2`). Tier2 is only developer relations/experience and test automation (SDET, QA automation, SWE in Test) |
 | `title.generic_swe` + `generic_swe_exclude` | plain "Software Engineer" counts as T1 unless it names a non-frontend specialty (backend, ML, infra, …) |
+| `title.backend` + `backend_exclude` | web backend (Backend, API, Node, Python, Java, Ruby, .NET, Go, PHP…) is T2 unless it is systems work (infra, storage, ML, SRE, C/C++, Rust, …) |
 | `title.exclude` | hard drops (staff, principal, lead, manager, director, head of, intern, embedded, firmware, data scientist, architect, designer, hardware/chip/mechanical/electrical, non-English titles, …) |
 | `title.mobile_only` | iOS/Android titles are dropped unless they also mention web/frontend |
 | `location.keep` | classes to keep: `MA`, `NC`, `us_remote`, `us_onsite`, `remote_unspecified`, `unknown` (`non_us` is dropped) |

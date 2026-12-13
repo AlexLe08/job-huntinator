@@ -98,8 +98,6 @@ def test_title_keep(title, tier, flags):
         ("iOS Engineer", "title-mobile-only"),
         ("Android Software Engineer", "title-mobile-only"),
         ("Senior Mobile Engineer", "title-mobile-only"),
-        ("Backend Engineer - Music", "title-no-match"),
-        ("Software Engineer, Backend", "title-swe-specialty"),
         ("Software Engineer - Machine Learning", "title-swe-specialty"),
         ("Software Engineer, Infrastructure", "title-swe-specialty"),
         ("Account Executive, Commercial", "title-no-match"),
@@ -156,10 +154,7 @@ def test_title_drop(title, reason_prefix):
         ("Software Engineer, Inference Services - Multicloud", "title-swe-specialty"),
         ("Senior Software Engineer, Compute (Temporal Cloud)", "title-swe-specialty"),
         ("Software Engineer- Routing/Forwarding Engineer", "title-swe-specialty"),
-        ("Senior Software Engineer (Ruby/Rails), MVR", "title-swe-specialty"),
         ("Senior C++ Software Engineer", "title-swe-specialty"),
-        ("REMOTE Senior Software Engineer - C#, .NET/.NET Core, Linux", "title-swe-specialty"),
-        ("Software Engineer - Java/ Go, RestAPI - GNST", "title-swe-specialty"),
         ("Senior Software Engineer, Manufacturing Test", "title-swe-specialty"),
         ("Software Engineer, MLOps", "title-swe-specialty"),
         ("Senior Software Engineer - Account Authentication", "title-swe-specialty"),
@@ -170,6 +165,54 @@ def test_task06_title_drops(title, reason_prefix):
     v = classify_title(title, CFG)
     assert not v.keep, f"{title} unexpectedly kept (tier {v.match_tier})"
     assert v.reason.startswith(reason_prefix), v.reason
+
+
+# Task 06 follow-up (Alex): web backend that connects to full-stack work is kept as tier2; systems-level backend is not.
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Backend Engineer - Music",
+        "Software Engineer, Backend",
+        "Senior Backend Software Engineer - AI",
+        "Backend Software Engineer II, Funds Management",
+        "Senior Software Engineer (Backend, C#/.NET)",
+        "REMOTE Senior Software Engineer - C#, .NET/.NET Core, Linux",
+        "Software Engineer - Java/ Go, RestAPI - GNST",
+        "Senior Software Engineer (Ruby/Rails), MVR",
+        "NodeJS Services Developer",
+        "PHP Software Developer",
+        "Python Developer",
+        "API Engineer",
+    ],
+)
+def test_web_backend_is_tier2(title):
+    v = classify_title(title, CFG)
+    assert v.keep and v.match_tier == 2, f"{title}: {v.reason or v.match_tier}"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Backend Engineer, Infrastructure",
+        "Senior Software Engineer, Backend (Lakehouse Infra)",
+        "Senior Software Engineer - Storage Engine, Database Internals",
+        "Senior Software Engineer - Java & ETL Talend",
+        "Software Engineer - Low Level (C++)",
+        "Senior C++ Software Engineer",
+        "Backend Engineer, Machine Learning",
+        "Senior Software Engineer - SRE",
+        "API Support Engineer",
+        "Python Solutions Engineer",
+        "Go-to-Market Engineer",
+        "Salesforce Developer",
+    ],
+)
+def test_systems_backend_still_dropped(title):
+    assert not classify_title(title, CFG).keep
+
+
+def test_frontend_still_beats_backend():
+    assert classify_title("Full Stack Engineer (Node.js, React)", CFG).match_tier == 1
 
 
 def test_react_native_is_not_a_web_framework_match():
@@ -334,6 +377,9 @@ def test_more_swe_specialties_dropped(title):
         ("Remote - India, United States", "us_remote"),
         ("Remote - USA Only", "us_remote"),
         ("Remote - US Only", "us_remote"),
+        ("Bratislava, Slovakia", "non_us"),
+        ("Aveiro", "non_us"),
+        ("Kraków", "non_us"),
     ],
 )
 def test_remote_board_locations(location, expected):

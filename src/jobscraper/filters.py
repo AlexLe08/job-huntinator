@@ -28,6 +28,8 @@ class FilterConfig:
     mobile_only: re.Pattern[str]
     generic_swe: re.Pattern[str]
     generic_swe_exclude: re.Pattern[str]
+    backend: re.Pattern[str] | None
+    backend_exclude: re.Pattern[str] | None
     senior: re.Pattern[str]
     location_keep: set[str]
     location_flag: dict[str, str]
@@ -56,6 +58,8 @@ class FilterConfig:
             mobile_only=_rx(t["mobile_only"]),
             generic_swe=_rx(t["generic_swe"]),
             generic_swe_exclude=_rx(t["generic_swe_exclude"]),
+            backend=_rx(t["backend"]) if t.get("backend") else None,
+            backend_exclude=_rx(t["backend_exclude"]) if t.get("backend_exclude") else None,
             senior=_rx(t["senior"]),
             location_keep=set(loc["keep"]),
             location_flag=dict(loc.get("flag") or {}),
@@ -94,6 +98,9 @@ def classify_title(title: str, cfg: FilterConfig) -> Verdict:
     t1 = any(rx.search(t) for rx in cfg.tier1)  # explicitly web/frontend/fullstack
     t2 = any(rx.search(t) for rx in cfg.tier2)
     generic = bool(cfg.generic_swe.search(t)) and not cfg.generic_swe_exclude.search(t)
+    # Web backend (APIs, Node, Python, Java, Ruby, .NET...) is tier2 unless it is systems-level work
+    if not (t1 or t2 or generic) and cfg.backend and cfg.backend.search(t):
+        t2 = not (cfg.backend_exclude and cfg.backend_exclude.search(t))
     if cfg.mobile_only.search(t) and not t1:
         return Verdict(False, "title-mobile-only")
     if not (t1 or t2 or generic):
@@ -190,7 +197,9 @@ _NON_US = re.compile(
     r"australia|sydney|melbourne|new zealand|israel|tel aviv|uae|dubai|korea|seoul|china|hong kong|taiwan|"
     r"philippines|indonesia|vietnam|nigeria|kenya|south africa|estonia|romania|ukraine|czech|prague|"
     r"hungary|budapest|serbia|greece|turkey|istanbul|belgium|brussels|asia|africa|oceania|middle east|"
-    r"latin america|south america|central america|caribbean|anguilla|pakistan|bangladesh|egypt|malaysia|thailand)\b",
+    r"latin america|south america|central america|caribbean|anguilla|pakistan|bangladesh|egypt|malaysia|thailand|"
+    r"slovakia|bratislava|aveiro|porto|krak[oó]w|wroc[lł]aw|bucharest|bulgaria|sofia|croatia|zagreb|lithuania|"
+    r"vilnius|latvia|riga|slovenia|ljubljana)\b",
     re.I,
 )
 _REMOTE = re.compile(r"\b(remote|anywhere|distributed|work from home|wfh)\b", re.I)

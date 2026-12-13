@@ -99,7 +99,7 @@ def test_hn_header_multi_role_one_job_each_primary_id_stable():
         (
             "Open roles:<p>- Senior Frontend Engineer: https://jobs.ashbyhq.com/acme/1111"
             "<p>- Backend Engineer (Go)<p>- Design Engineer https://jobs.ashbyhq.com/acme/2222",
-            ["Senior Frontend Engineer", "Design Engineer"],
+            ["Senior Frontend Engineer", "Backend Engineer", "Design Engineer"],
         ),
         # "Roles: A, B" list
         ("Roles: Senior Frontend Engineer, Product Designer, UI Engineer", ["Senior Frontend Engineer", "UI Engineer"]),
@@ -122,6 +122,7 @@ def test_hn_body_roles(body, expected):
     if expected and "ashbyhq" in body:  # a link on a role's own line belongs to that role
         assert dict(found) == {
             "Senior Frontend Engineer": "https://jobs.ashbyhq.com/acme/1111",
+            "Backend Engineer": "",  # no link on its line: falls back to the post's link
             "Design Engineer": "https://jobs.ashbyhq.com/acme/2222",
         }
 
