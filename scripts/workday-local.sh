@@ -36,7 +36,8 @@ if [ ! -x "$PY" ]; then
 fi
 
 cd "$REPO" || exit 1
-"$PY" -m jobscraper run --ats workday --quiet --explain --state "$STATE_DIR/seen.json" "$@"
+# --no-trim: only the CI run moves old Scraper rows to the archive tab, so two passes never trim at once.
+"$PY" -m jobscraper run --ats workday --quiet --explain --no-trim --state "$STATE_DIR/seen.json" "$@"
 rc=$?
 
 if [ "$rc" -eq 0 ]; then

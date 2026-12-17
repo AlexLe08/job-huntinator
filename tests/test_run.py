@@ -301,3 +301,67 @@ def test_ci_workflow_skips_workday():
     """Workday is Cloudflare-blocked from GitHub runners; the local launchd pass covers it."""
     wf = (cli.ROOT / ".github" / "workflows" / "scrape.yml").read_text()
     assert "--skip-ats workday" in wf
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "extra, trim_error, want_calls, want_log",
+    [
+        ([], None, [(datetime(2026, 11, 22).date(), False)], "moved 3 Scraper rows older than 14 days"),
+        (["--no-trim"], None, [], None),
+        ([], RuntimeError("boom"), [(datetime(2026, 11, 22).date(), False)], "Scraper trim failed (RuntimeError)"),
+    ],
+)
+def test_cli_real_run_trims_scraper_after_append(
+    tmp_path, monkeypatch, capsys, extra, trim_error, want_calls, want_log
+):
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("jobscraper.run.make_clients", clients)
+    monkeypatch.setattr("jobscraper.run.now_utc", lambda: NOW)
+    monkeypatch.setattr(
+        "jobscraper.run.default_paths", lambda root: {"state": tmp_path / "seen.json", "matches": tmp_path / "matches"}
+    )
+    order = []
+    monkeypatch.setattr("jobscraper.sheets.open_sheet", lambda: object())
+    monkeypatch.setattr("jobscraper.sheets.load_tracker_index", lambda sh: TrackerIndex())
+    monkeypatch.setattr("jobscraper.sheets.append_rows", lambda sh, rows: order.append("append"))
+
+    def fake_trim(sh, today, dry_run=False):
+        order.append((today, dry_run))
+        if trim_error:
+            raise trim_error
+        return 3
+
+    monkeypatch.setattr("jobscraper.sheets.trim_scraper", fake_trim)
+    companies = tmp_path / "companies.yaml"
+    companies.write_text("companies:\n  - {company: Acme, ats: greenhouse, token: acme}\n")
+    respx.get("https://boards-api.greenhouse.io/v1/boards/acme/jobs").mock(
+        return_value=httpx.Response(200, json=gh_board(gh_job(1, "Frontend Engineer")))
+    )
+
+    assert cli.main(["run", "--quiet", "--no-feeds", "--companies", str(companies), *extra]) == 0
+    assert order == ["append", *want_calls]
+    err = capsys.readouterr().err
+    if want_log:
+        assert want_log in err
+    assert "Frontend Engineer" not in err
+
+
+@respx.mock
+def test_cli_dry_run_only_counts_rows_to_trim(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("jobscraper.run.make_clients", clients)
+    monkeypatch.setattr("jobscraper.run.now_utc", lambda: NOW)
+    calls = []
+    monkeypatch.setattr("jobscraper.sheets.open_sheet", lambda: object())
+    monkeypatch.setattr("jobscraper.sheets.load_tracker_index", lambda sh: TrackerIndex())
+    monkeypatch.setattr("jobscraper.sheets.trim_scraper", lambda sh, today, dry_run=False: calls.append(dry_run) or 2)
+    companies = tmp_path / "companies.yaml"
+    companies.write_text("companies:\n  - {company: Acme, ats: greenhouse, token: acme}\n")
+    respx.get("https://boards-api.greenhouse.io/v1/boards/acme/jobs").mock(
+        return_value=httpx.Response(200, json=gh_board(gh_job(1, "Frontend Engineer")))
+    )
+
+    assert cli.main(["run", "--dry-run", "--quiet", "--no-feeds", "--companies", str(companies)]) == 0
+    assert calls == [True]
+    assert "would move 2 Scraper rows" in capsys.readouterr().err
