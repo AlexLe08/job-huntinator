@@ -3,6 +3,7 @@
 A small job-posting scraper for Alex Le's frontend job search. Twice a day it polls **public job-board APIs**
 (no logins, no HTML scraping, no LinkedIn/Indeed scraping), keeps only fresh, relevant US roles, removes
 anything already in the "Job Applications Tracker" Google Sheet, and appends new matches to a **Scraper** tab.
+Each run then moves Scraper rows found more than 14 days ago to a **Scraper archive** tab, so the Scraper tab stays small.
 A Claude scheduled task then screens that tab and promotes the best rows to **Leads**
 (see [Claude scheduled task](#claude-scheduled-task-paste-this)).
 
@@ -56,8 +57,11 @@ Dependabot proposes monthly lockfile and action updates.
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project, enable the **Google Sheets API**,
    create a **service account**, and add a JSON key. Download the key and keep it **outside** this repo.
 2. Open the "Job Applications Tracker" sheet → **Share** → add the service account's `…@….iam.gserviceaccount.com`
-   address as **Editor**. The code only *reads* Applications / Archive / Leads, and only *appends* to Scraper
-   (it creates the tab with headers on the first run).
+   address as **Editor**. The code only *reads* Applications / Archive / Leads. It *appends* to Scraper (it creates
+   the tab with headers on the first run), and moves Scraper rows older than 14 days (by Date Found, US Eastern) to
+   **Scraper archive**, creating that tab too if needed. The move is one all-or-nothing Sheets update, so a row is
+   never lost or copied twice. Archived rows still count for dedupe, so a moved job never comes back as new.
+   `--no-trim` skips the move; `--dry-run` only prints how many rows would move.
 3. Copy `.env.example` to `.env` and fill in:
    - `GOOGLE_SHEET_ID`: the long ID in the sheet URL (`/spreadsheets/d/<ID>/edit`)
    - `GOOGLE_SERVICE_ACCOUNT_JSON`: the path to the key file locally (or the raw JSON)
@@ -201,7 +205,8 @@ boards return 200 from a home connection. So the GitHub workflow skips Workday, 
 
 - runs `jobscraper run --ats workday --quiet --explain` with its own state file, `state/workday/seen.json`
 - reads the sheet credentials from the repo's `.env` (same as any local run) and appends to the Scraper tab. The Scraper
-  tab is part of the tracker dedupe, so the CI and local passes never add the same job twice.
+  tab is part of the tracker dedupe, so the CI and local passes never add the same job twice. It passes `--no-trim`:
+  only the CI run moves old rows to Scraper archive, so two passes never move rows at the same time.
 - logs to `state/workday/run.log`, writes the UTC time of the last successful run to `state/workday/last-success`, and
   shows a macOS notification if a run fails
 
@@ -265,7 +270,7 @@ src/jobscraper/sources/      one module per ATS / feed (fetch + normalize [+ enr
 src/jobscraper/filters.py    title / location / red-flag logic
 src/jobscraper/state.py      first-seen state, freshness, flood guard
 src/jobscraper/dedupe.py     URL / ATS-id / company+title matching
-src/jobscraper/sheets.py     tracker read + Scraper append
+src/jobscraper/sheets.py     tracker read + Scraper append + 14-day trim to Scraper archive
 src/jobscraper/run.py        pipeline
 scripts/                     local launchd Workday pass (workday-local.sh + plist template + installer)
 tests/fixtures/              trimmed real API responses

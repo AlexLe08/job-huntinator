@@ -18,7 +18,9 @@ and promotes the top rows to "Leads". The pipeline: fetch â†’ first-seen state â
 - Write the user's name as **"Alex"** or **"Alex Le"**, never "Alexander".
 - **Public ATS/feed APIs only.** No LinkedIn/Indeed scraping and no HTML scraping. LinkedIn/Indeed coverage comes only from alert
   emails in Alex's own Gmail (read-only).
-- Sheets: read Applications / Archive / Leads; **only append** to Scraper. Never edit or delete other tabs.
+- Sheets: read Applications / Archive / Leads. Append to Scraper, and move Scraper rows older than 14 days to
+  Scraper archive (`sheets.trim_scraper`, one all-or-nothing batchUpdate; Alex asked for this in Dec 2026). Never
+  edit or delete anything else, and never delete a Scraper row without copying it to Scraper archive first.
 - Commit or push only when Alex asks; end commit messages with the attribution lines the harness provides.
 - Workflows: pass `inputs.*` / event data to `run:` steps through `env:`, never `${{ }}` inside the script. Pin actions
   to commit SHAs (Dependabot bumps them). `zizmor .` must stay clean.

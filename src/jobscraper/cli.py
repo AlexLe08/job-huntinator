@@ -135,6 +135,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         new = {b for j in agg_jobs for b in find_boards(j)} - known
         if new:
             print(f"discovery: {len(new)} unlisted ATS boards seen on aggregator posts", file=sys.stderr)
+        if sh is not None and not args.no_trim:
+            _trim(sh, now, dry_run=True)
         print("dry run: nothing written", file=sys.stderr)
     else:
         sugg = update_suggestions(
@@ -155,6 +157,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         if sh is not None and not args.no_sheet:
             append_rows(sh, [output.sheet_row(j, now) for j in jobs])
             print(f"appended {len(jobs)} rows to the Scraper tab", file=sys.stderr)
+            if not args.no_trim:
+                _trim(sh, now)
         state.mark_reported([j.id for j in jobs], now)
         # tracked-elsewhere jobs never need re-checking either
         state.mark_reported([j.id for j, _ in result.already_tracked], now)
@@ -166,6 +170,21 @@ def cmd_run(args: argparse.Namespace) -> int:
         print("error: more than half of the boards failed", file=sys.stderr)
         return 1
     return 0
+
+
+def _trim(sh, now, dry_run: bool = False) -> None:
+    """Move old Scraper rows to the Scraper archive tab. Counts only in the log; a failure never fails the run."""
+    from .output import EASTERN
+    from .sheets import ARCHIVE_TAB, TRIM_AFTER_DAYS, trim_scraper
+
+    try:
+        n = trim_scraper(sh, now.astimezone(EASTERN).date(), dry_run=dry_run)
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        print(f"warning: Scraper trim failed ({f'HTTP {status}' if status else type(exc).__name__})", file=sys.stderr)
+        return
+    verb = "would move" if dry_run else "moved"
+    print(f"{verb} {n} Scraper rows older than {TRIM_AFTER_DAYS} days to the {ARCHIVE_TAB} tab", file=sys.stderr)
 
 
 def load_dotenv(path: Path) -> None:
@@ -203,6 +222,11 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="poll boards, filter, dedupe, write matches")
     r.add_argument("--dry-run", action="store_true", help="print matches; write nothing (no sheet, state, or JSON)")
     r.add_argument("--no-sheet", action="store_true", help="write JSON + state but skip Google Sheets")
+    r.add_argument(
+        "--no-trim",
+        action="store_true",
+        help="don't move Scraper rows older than 14 days to the Scraper archive tab (the local Workday pass uses this)",
+    )
     r.add_argument("--explain", action="store_true", help="print drop-reason counts and failed boards")
     r.add_argument(
         "--quiet",
