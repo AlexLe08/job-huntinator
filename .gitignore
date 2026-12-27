@@ -11,6 +11,10 @@ token*.json
 .claude/worktrees/
 .claude/settings.local.json
 
+# Apps Script: clasp's project file holds the script ID (see apps-script/recruiter-alert/.clasp.json.example)
+.clasp.json
+.clasprc.json
+
 # runtime state & outputs (kept in Actions cache / artifacts, never committed)
 state/
 data/

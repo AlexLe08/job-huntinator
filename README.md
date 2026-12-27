@@ -273,6 +273,8 @@ src/jobscraper/dedupe.py     URL / ATS-id / company+title matching
 src/jobscraper/sheets.py     tracker read + Scraper append + 14-day trim to Scraper archive
 src/jobscraper/run.py        pipeline
 scripts/                     local launchd Workday pass (workday-local.sh + plist template + installer)
+apps-script/recruiter-alert/ Gmail recruiter alert (Apps Script, runs in Alex's Google account; see its README)
+docs/decisions/              decision records
 tests/fixtures/              trimmed real API responses
 ```
 

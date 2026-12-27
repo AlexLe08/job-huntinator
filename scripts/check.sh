@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The checks CI runs (.github/workflows/tests.yml): ruff lint, ruff format,
-# then the offline test suite. No network, .env or secrets needed. CI's
+# the offline test suite, then the Apps Script tests (node:test, skipped if
+# node isn't installed). No network, .env or secrets needed. CI's
 # pip-audit step is left out (it needs uv and the network).
 # Prints one line per step; the full output of each goes to
 # .logs/<step>.log, and a failing step also prints its last 30 lines.
@@ -38,5 +39,10 @@ run() {
 run lint "$bin/ruff" check .
 run format "$bin/ruff" format --check .
 run test "$bin/pytest" -q
+if command -v node >/dev/null; then
+  run apps-script node --test apps-script/recruiter-alert/test/*.test.js
+else
+  echo "skip  apps-script  (node not installed)"
+fi
 
 exit "$failed"

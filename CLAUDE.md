@@ -61,6 +61,11 @@ scripts/cleanup-merged.sh [--apply]  # remove worktrees/branches whose PRs merge
 - `scripts/`: the local launchd Workday-only pass (`workday-local.sh`, plist template, installer). CI runs
   `--skip-ats workday` because Cloudflare 429s Workday from GitHub runners; the Mac runs `--ats workday` with
   `state/workday/seen.json`. Also the worktree helpers listed under Commands.
+- `apps-script/recruiter-alert/`: a separate Google Apps Script that checks Alex's job-search Gmail every minute for
+  direct recruiter email. Step 1 only logs verdicts (`gmail.metadata` scope, changes nothing). Rules in `classify.js`,
+  tests via `node --test apps-script/recruiter-alert/test/*.test.js`. Never commit `.clasp.json` (script ID) or
+  real email addresses; it must never send mail for Alex.
+- `docs/decisions/`: decision records. Alex writes the Why; leave a stub rather than writing his reasoning.
 - `tests/fixtures/`: trimmed **real** API responses. When adding a source, save a trimmed real response, and strip personal
   data (recruiter names, personal emails, HN usernames) before committing.
 

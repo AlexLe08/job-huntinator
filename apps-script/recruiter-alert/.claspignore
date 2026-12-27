@@ -1,0 +1,5 @@
+# clasp pushes only the script files; README, tests and examples stay local.
+**/**
+!appsscript.json
+!classify.js
+!main.js

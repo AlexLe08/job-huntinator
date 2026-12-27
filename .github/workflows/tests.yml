@@ -64,3 +64,14 @@ jobs:
           pip install "uv==${UV_VERSION}"
           uv sync --locked --extra dev
       - run: uv run --no-sync pytest -q
+
+  apps-script:
+    name: apps script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node ships with the runner image, and the tests use only node:test, so nothing is installed.
+      - run: node --test apps-script/recruiter-alert/test/*.test.js
