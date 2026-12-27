@@ -107,5 +107,4 @@ Each is a small PR of its own:
 `classifyHeaders()` only takes headers, so a Gmail push handler could reuse it later. Alex's hourly Claude routine
 "Recruiter email watch" stays as the backup, and will skip threads this script has labeled once labels exist.
 
-The reasons for this approach go in [the decision record](../../docs/decisions/0001-recruiter-alert-apps-script.md),
-which Alex writes.
+The reasons for this approach are in [the decision record](../../docs/decisions/0001-recruiter-alert-apps-script.md).
