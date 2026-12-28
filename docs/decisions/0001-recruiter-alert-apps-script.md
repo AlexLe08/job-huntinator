@@ -1,6 +1,6 @@
 # 0001: Recruiter alert as a 1-minute Apps Script poll
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-28)
 - **Date:** 2026-12-27
 
 ## Context
@@ -71,11 +71,11 @@ Added from the weekly status report for Dec 21–28, 2026, drafted from the code
   gets two drafts.
 - Step 1 only logs, under a scope that can read headers and labels. Labels and drafts will need a wider Gmail scope
   and a new authorization.
-- Its limits (proposed from the code, for Alex to confirm or cut): it watches one mailbox, from one script, with one saved position, so a second account means a second
+- Its limits: it watches one mailbox, from one script, with one saved position, so a second account means a second
   copy. A run reads at most 5 history pages and checks at most 50 new messages, then saves the newest position
   anyway, so in a backlog the rest are never checked by the script. If the script stops for longer than Gmail keeps history ids (about
   a week, sometimes hours), it restarts from now and the mail in between is never checked; only the hourly watch
   sees it.
-- Revisit when (proposed, for Alex to confirm or cut): a step needs a wider Gmail scope (labels or drafts); alerts move to Gmail push (Pub/Sub); a ping
+- Revisit when: a step needs a wider Gmail scope (labels or drafts); alerts move to Gmail push (Pub/Sub); a ping
   would carry body text or attachments; the Discord channel is shared with anyone else; runs come near the 90-minute
   daily trigger quota; or Google changes what `gmail.metadata` grants.
