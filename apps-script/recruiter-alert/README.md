@@ -3,11 +3,13 @@
 A Google Apps Script that checks Alex's job-search Gmail every minute for direct recruiter email. It's separate from the
 Python scraper: it runs in Alex's own Google account, not in GitHub Actions.
 
-**This is step 1: log only.** Each run reads the inbox mail that arrived since the last run, decides whether each message
-looks like a direct recruiter email, and writes one line per message to the script's execution log. It changes nothing in
-Gmail. The manifest asks only for the `gmail.metadata` scope, which can read headers and labels but can't read message
-bodies, add labels, make drafts or send mail. It also asks for `script.scriptapp`, so `installTrigger()` can add its own
-trigger.
+Each run reads the inbox mail that arrived since the last run, decides whether each message looks like a direct
+recruiter email, writes one line per message to the script's execution log, and posts the direct and maybe ones to a
+Discord channel. It changes nothing in Gmail. The manifest asks for three scopes:
+
+- `gmail.metadata`: read headers and labels. It can't read message bodies, add labels, make drafts or send mail.
+- `script.scriptapp`: lets `installTrigger()` add its own trigger.
+- `script.external_request`: lets the script post to the Discord webhook.
 
 ## What it logs
 
@@ -20,7 +22,7 @@ One line per new inbox message (sent mail, drafts, spam and trash are left out):
 ```
 
 That's the verdict, sender address, subject (cut at 80 characters), the rule that decided it, the Gmail category and the
-message ID. A run with no new mail logs nothing. A run with new mail also logs how long it took.
+message ID. A run with no new mail logs nothing and posts nothing. A run with new mail also logs how long it took.
 
 The rules are in `classify.js`, checked in this order:
 
@@ -36,6 +38,29 @@ The rules are in `classify.js`, checked in this order:
 | direct | everything else; an unsubscribe header alone doesn't rule mail out, but the log mentions it |
 
 Gmail's tabs aren't used as a filter, because in this inbox recruiter mail, LinkedIn and alerts all land outside Primary.
+
+## What it posts to Discord
+
+When a run finds direct or maybe mail, it sends one post to the webhook in the `DISCORD_WEBHOOK_URL` script property:
+
+```
+**Recruiter email**
+From: jane@acme-staffing.com
+Subject: Frontend role at a fintech
+```
+
+Maybe mail is headed "Maybe a recruiter email". A post holds only the sender address and subject, never the message
+body. Skipped mail isn't posted. If a run finds more than fit in one Discord message (2,000 characters, about a dozen
+emails), the rest are counted in a last line and listed in the execution log.
+
+- The script only posts to a `https://discord.com/api/webhooks/...` address, so a typo in the property can't send mail
+  details anywhere else.
+- Mentions are turned off and formatting characters in a subject are escaped, so a subject can't ping anyone or change
+  how the post looks. Link previews are off.
+- With no property set, a run logs that it skipped the ping and goes on.
+- A failed post (Discord down or rate-limited) is logged with its HTTP status and not retried. The saved position moves
+  on before the post, so the next run never sends the same mail twice. The log never shows the webhook URL.
+- `logRecent()` never posts.
 
 ## How it stays fast
 
@@ -57,8 +82,8 @@ that owns it.
 2. Open **Project Settings** (the gear) and tick **Show "appsscript.json" manifest file in editor**.
 3. Back in the **Editor**, replace the contents of `appsscript.json` with this folder's `appsscript.json`. This also turns
    on the Gmail API service, which shows up under **Services**.
-4. Replace `Code.gs` with the contents of `main.js`, then add a script file named `classify` (**+** → **Script**) and
-   paste in `classify.js`.
+4. Replace `Code.gs` with the contents of `main.js`, then add script files named `classify` and `discord`
+   (**+** → **Script**) and paste in `classify.js` and `discord.js`.
 5. Pick `logRecent` in the function menu and press **Run**. Google asks you to authorize the script. Because it's your
    own unpublished script, Google shows a "Google hasn't verified this app" screen first; continue past it with
    **Advanced** if you're happy with the two permissions it lists (see your email's metadata, and manage the script's
@@ -75,15 +100,32 @@ that owns it.
    gitignored. `.claspignore` limits the push to the manifest and the two script files.
 4. Do Option A steps 5 and 6 in the editor.
 
+### Discord ping
+
+If you set up the script before the Discord ping was added, start at step 3.
+
+1. In your Discord server, open the channel's **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook**, name
+   it (for example "Recruiter alert") and choose **Copy Webhook URL**. Treat that URL like a password: anyone with it
+   can post to the channel.
+2. In the Apps Script editor, open **Project Settings** → **Script Properties** → **Add script property**. Name it
+   `DISCORD_WEBHOOK_URL` and paste the URL as its value. Never put it in this repo.
+3. Update the code: paste in the new `appsscript.json` and `main.js`, and add a script file named `discord` with the
+   contents of `discord.js` (or run `clasp push`).
+4. Run `testDiscord`. Because the script now asks to reach outside Google, Google asks you to authorize it again; the
+   new permission is "Connect to an external service". A test message should then show up in the channel.
+5. The 1-minute trigger keeps running and picks up the new code; you don't need to run `installTrigger` again.
+
 ### Stopping or restarting
 
 - `removeTrigger` stops the 1-minute check.
 - `resetMarker` clears the saved position; the next run starts from now.
+- To stop only the Discord pings, delete the `DISCORD_WEBHOOK_URL` script property.
 
 ## Privacy
 
 The log lines hold sender addresses and subjects. They stay in the Apps Script project in Alex's Google account and are
-never copied into this repo or its CI. Tests use made-up addresses only.
+never copied into this repo or its CI. The Discord posts hold the same two fields for direct and maybe mail, and go only
+to the webhook Alex sets. Tests use made-up addresses only.
 
 ## Tests
 
@@ -91,18 +133,17 @@ never copied into this repo or its CI. Tests use made-up addresses only.
 node --test apps-script/recruiter-alert/test/*.test.js
 ```
 
-No packages are needed. `classify.test.js` covers the rules, and `main.test.js` runs `main.js` against fake Gmail,
-Properties, Lock and Script services. CI runs both, and so does `scripts/check.sh`.
+No packages are needed. `classify.test.js` covers the rules, `discord.test.js` the post's wording and limits, and
+`main.test.js` runs `main.js` against fake Gmail, Properties, Lock, Script and UrlFetch services. CI runs both, and so does `scripts/check.sh`.
 
 ## Next steps
 
 Each is a small PR of its own:
 
 1. Tune the rules on what a few days of logs show.
-2. A Discord ping for direct and maybe mail, with the webhook URL kept in Script Properties.
-3. A label and a template draft reply (needs a broader Gmail scope), checked to land in the same thread.
-4. The 8 AM to 9 PM window and a guard on the daily runtime.
-5. Optional: Claude writes the draft through a Claude Code routine's API trigger, sent only the message ID.
+2. A label and a template draft reply (needs a broader Gmail scope), checked to land in the same thread.
+3. The 8 AM to 9 PM window and a guard on the daily runtime.
+4. Optional: Claude writes the draft through a Claude Code routine's API trigger, sent only the message ID.
 
 `classifyHeaders()` only takes headers, so a Gmail push handler could reuse it later. Alex's hourly Claude routine
 "Recruiter email watch" stays as the backup, and will skip threads this script has labeled once labels exist.

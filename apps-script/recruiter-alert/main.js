@@ -1,16 +1,18 @@
 /**
- * Recruiter alert, step 1: log only.
+ * Recruiter alert: log and ping.
  *
  * Every minute, reads the inbox mail that arrived since the last run, classifies each message with
- * classifyHeaders() (classify.js) and writes one line per message to the execution log. It changes
- * nothing in Gmail: the manifest asks only for the gmail.metadata scope, which can read headers and
- * labels but can't read bodies, add labels, make drafts or send mail.
+ * classifyHeaders() (classify.js), writes one line per message to the execution log, and posts the
+ * direct and maybe ones to Discord (discord.js). It changes nothing in Gmail: the manifest asks only
+ * for the gmail.metadata scope, which can read headers and labels but can't read bodies, add labels,
+ * make drafts or send mail.
  *
  * Functions to run from the Apps Script editor:
  *   installTrigger()  start the 1-minute check (replaces an existing one)
  *   removeTrigger()   stop it
  *   logRecent()       classify the 20 newest inbox messages, to judge the rules on mail already there
  *   resetMarker()     forget the saved position; the next run starts from "now" again
+ *   testDiscord()     post a test message to the Discord webhook in Script Properties
  */
 
 const MARKER_PROPERTY = 'lastHistoryId'; // Script Properties key: Gmail history id the next run reads after
@@ -73,19 +75,26 @@ function checkInbox_() {
     return;
   }
 
+  const alerts = [];
   if (ids.length) {
     const checked = ids.slice(0, MAX_MESSAGES_PER_RUN);
-    for (const id of checked) logMessage_(id);
+    for (const id of checked) {
+      const result = logMessage_(id);
+      if (result) alerts.push(result);
+    }
     if (ids.length > checked.length || pageToken) {
       const total = pageToken ? `more than ${ids.length}` : String(ids.length);
       console.warn(`Backlog: ${total} new messages arrived, and only the first ${checked.length} were checked.`);
     }
     console.log(`Checked ${checked.length} new message(s) in ${Date.now() - startedAt} ms.`);
   }
+  // Saved before the Discord post, so a slow or failed post never makes the next run send the same mail again.
   if (newest !== start) props.setProperty(MARKER_PROPERTY, String(newest));
+  const content = buildDiscordContent(alerts);
+  if (content) postToDiscord_(props, content);
 }
 
-/** Classify the newest inbox messages and log them. Changes nothing, including the saved position. */
+/** Classify the newest inbox messages and log them. Posts nothing and leaves the saved position alone. */
 function logRecent() {
   const res = Gmail.Users.Messages.list('me', { labelIds: ['INBOX'], maxResults: RECENT_COUNT });
   const messages = res.messages || [];
@@ -113,17 +122,26 @@ function resetMarker() {
   console.log('Saved position cleared.');
 }
 
-/** Fetch one message's headers and log its verdict. A message deleted since it arrived is skipped. */
+/** Post a test message, to check the webhook after setting it. */
+function testDiscord() {
+  const props = PropertiesService.getScriptProperties();
+  if (postToDiscord_(props, 'Recruiter alert test: Discord pings are working.')) console.log('Test message posted.');
+}
+
+/**
+ * Fetch one message's headers and log its verdict. Returns {verdict, from, subject}, or null for a message
+ * that was deleted since it arrived or is sent mail, a draft, spam or trash.
+ */
 function logMessage_(id) {
   let msg;
   try {
     msg = Gmail.Users.Messages.get('me', id, { format: 'metadata', metadataHeaders: HEADERS });
   } catch (err) {
-    if (isNotFound_(err)) return;
+    if (isNotFound_(err)) return null;
     throw err;
   }
   const labels = msg.labelIds || [];
-  if (labels.some((l) => SKIP_LABELS.indexOf(l) !== -1)) return;
+  if (labels.some((l) => SKIP_LABELS.indexOf(l) !== -1)) return null;
 
   const headers = (msg.payload && msg.payload.headers) || [];
   const result = classifyHeaders(headers);
@@ -131,6 +149,37 @@ function logMessage_(id) {
   let subject = headerValue(headers, 'Subject').replace(/\s+/g, ' ').trim();
   if (subject.length > SUBJECT_MAX) subject = subject.slice(0, SUBJECT_MAX - 1) + '…';
   console.log(`[${result.verdict}] ${result.from || '(no sender)'} | ${subject} | ${result.reason} | ${category} | id ${id}`);
+  return { verdict: result.verdict, from: result.from, subject: subject };
+}
+
+/**
+ * Post one message to the Discord webhook. Never throws and never retries: a failure is logged (HTTP status
+ * only, never the URL, which works like a password) and the run goes on. Returns true when Discord accepted it.
+ */
+function postToDiscord_(props, content) {
+  const url = (props.getProperty(WEBHOOK_PROPERTY) || '').trim();
+  if (!url) {
+    console.log(`No Discord ping: the ${WEBHOOK_PROPERTY} script property isn't set.`);
+    return false;
+  }
+  if (!isWebhookUrl(url)) {
+    console.warn(`No Discord ping: ${WEBHOOK_PROPERTY} isn't a Discord webhook URL.`);
+    return false;
+  }
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ content: content, allowed_mentions: { parse: [] }, flags: DISCORD_SUPPRESS_EMBEDS }),
+      muteHttpExceptions: true,
+    });
+    const code = res.getResponseCode();
+    if (code >= 200 && code < 300) return true;
+    console.warn(`Discord ping failed with HTTP ${code}. It won't be retried; the mail is in the log above.`);
+  } catch (err) {
+    console.warn(`Discord ping failed: ${String((err && err.message) || err).replace(url, '<webhook>')}`);
+  }
+  return false;
 }
 
 function setMarkerToNow_(props) {

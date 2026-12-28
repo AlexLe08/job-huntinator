@@ -2,4 +2,5 @@
 **/**
 !appsscript.json
 !classify.js
+!discord.js
 !main.js
