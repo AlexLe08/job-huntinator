@@ -62,8 +62,9 @@ scripts/cleanup-merged.sh [--apply]  # remove worktrees/branches whose PRs merge
   `--skip-ats workday` because Cloudflare 429s Workday from GitHub runners; the Mac runs `--ats workday` with
   `state/workday/seen.json`. Also the worktree helpers listed under Commands.
 - `apps-script/recruiter-alert/`: a separate Google Apps Script that checks Alex's job-search Gmail every minute for
-  direct recruiter email. Step 1 only logs verdicts (`gmail.metadata` scope, changes nothing). Rules in `classify.js`,
-  tests via `node --test apps-script/recruiter-alert/test/*.test.js`. Never commit `.clasp.json` (script ID) or
+  direct recruiter email. It logs verdicts and posts direct/maybe sender + subject to a Discord webhook (URL in Script
+  Properties); Gmail stays read-only (`gmail.metadata`). Rules in `classify.js`, ping in `discord.js`, tests via
+  `node --test apps-script/recruiter-alert/test/*.test.js`. Never commit `.clasp.json` (script ID), the webhook URL or
   real email addresses; it must never send mail for Alex.
 - `docs/decisions/`: decision records. Claude writes the Why and Consequences from what was said with Alex (his call,
   Dec 2026); say only what those conversations support.
