@@ -1,0 +1,110 @@
+# Recruiter alert (Apps Script)
+
+A Google Apps Script that checks Alex's job-search Gmail every minute for direct recruiter email. It's separate from the
+Python scraper: it runs in Alex's own Google account, not in GitHub Actions.
+
+**This is step 1: log only.** Each run reads the inbox mail that arrived since the last run, decides whether each message
+looks like a direct recruiter email, and writes one line per message to the script's execution log. It changes nothing in
+Gmail. The manifest asks only for the `gmail.metadata` scope, which can read headers and labels but can't read message
+bodies, add labels, make drafts or send mail. It also asks for `script.scriptapp`, so `installTrigger()` can add its own
+trigger.
+
+## What it logs
+
+One line per new inbox message (sent mail, drafts, spam and trash are left out):
+
+```
+[direct] jane@acme-staffing.com | Frontend role at a fintech | person's address, no bulk headers | CATEGORY_UPDATES | id 18c…
+[maybe] no-reply@us.greenhouse-mail.io | Thanks for applying | applicant tracking system (greenhouse-mail.io) | … | id …
+[skip] messages-noreply@linkedin.com | New message from … | job board (linkedin.com) | CATEGORY_SOCIAL | id …
+```
+
+That's the verdict, sender address, subject (cut at 80 characters), the rule that decided it, the Gmail category and the
+message ID. A run with no new mail logs nothing. A run with new mail also logs how long it took.
+
+The rules are in `classify.js`, checked in this order:
+
+| Verdict | When |
+|---|---|
+| skip | no sender address |
+| skip | a job-board domain, including LinkedIn (its message notifications come from `messages-noreply@linkedin.com`) |
+| maybe | an applicant tracking system (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, iCIMS, Jobvite, Workable, BambooHR, Recruitee); the log notes a non-ATS Reply-To |
+| skip | a no-reply or notification address (`noreply@`, `do-not-reply@`, `notifications@`, …) |
+| skip | `Precedence: bulk`, `list` or `junk` |
+| skip | an `Auto-Submitted` header other than `no` |
+| skip | a `List-Id` header |
+| direct | everything else; an unsubscribe header alone doesn't rule mail out, but the log mentions it |
+
+Gmail's tabs aren't used as a filter, because in this inbox recruiter mail, LinkedIn and alerts all land outside Primary.
+
+## How it stays fast
+
+A free Google account gets 90 minutes of trigger runtime a day. The script saves Gmail's history ID in Script Properties
+(`lastHistoryId`) and asks Gmail only for messages added after it, so a quiet minute is one API call. If Gmail says the
+saved ID is too old (it keeps them about a week, sometimes only hours), the script starts again from now and logs a
+warning. A run checks at most 50 messages, and a second run skips while the first is still going.
+
+In this step the trigger runs around the clock. The 8 AM to 9 PM window comes in a later step.
+
+## Setup (Alex's steps)
+
+Do these while signed in to Google as the job-search Gmail account, because the script reads the mailbox of the account
+that owns it.
+
+### Option A: paste into the editor (no tools needed)
+
+1. Open [script.google.com](https://script.google.com/) and choose **New project**. Rename it "Recruiter alert".
+2. Open **Project Settings** (the gear) and tick **Show "appsscript.json" manifest file in editor**.
+3. Back in the **Editor**, replace the contents of `appsscript.json` with this folder's `appsscript.json`. This also turns
+   on the Gmail API service, which shows up under **Services**.
+4. Replace `Code.gs` with the contents of `main.js`, then add a script file named `classify` (**+** → **Script**) and
+   paste in `classify.js`.
+5. Pick `logRecent` in the function menu and press **Run**. Google asks you to authorize the script. Because it's your
+   own unpublished script, Google shows a "Google hasn't verified this app" screen first; continue past it with
+   **Advanced** if you're happy with the two permissions it lists (see your email's metadata, and manage the script's
+   triggers). The log at the bottom shows how the 20 newest inbox messages would be classified.
+6. Run `installTrigger` once. From then on `checkInbox` runs every minute. Its output is under **Executions** (the list
+   icon), one entry per run.
+
+### Option B: push with clasp
+
+1. Install [clasp](https://github.com/google/clasp) (`npm install -g @google/clasp`), turn on the Apps Script API at
+   <https://script.google.com/home/usersettings>, and run `clasp login`.
+2. Make an empty project as in Option A step 1, and copy its script ID from **Project Settings**.
+3. In this folder: `cp .clasp.json.example .clasp.json`, paste the ID in, then `clasp push`. `.clasp.json` is
+   gitignored. `.claspignore` limits the push to the manifest and the two script files.
+4. Do Option A steps 5 and 6 in the editor.
+
+### Stopping or restarting
+
+- `removeTrigger` stops the 1-minute check.
+- `resetMarker` clears the saved position; the next run starts from now.
+
+## Privacy
+
+The log lines hold sender addresses and subjects. They stay in the Apps Script project in Alex's Google account and are
+never copied into this repo or its CI. Tests use made-up addresses only.
+
+## Tests
+
+```bash
+node --test apps-script/recruiter-alert/test/*.test.js
+```
+
+No packages are needed. `classify.test.js` covers the rules, and `main.test.js` runs `main.js` against fake Gmail,
+Properties, Lock and Script services. CI runs both, and so does `scripts/check.sh`.
+
+## Next steps
+
+Each is a small PR of its own:
+
+1. Tune the rules on what a few days of logs show.
+2. A Discord ping for direct and maybe mail, with the webhook URL kept in Script Properties.
+3. A label and a template draft reply (needs a broader Gmail scope), checked to land in the same thread.
+4. The 8 AM to 9 PM window and a guard on the daily runtime.
+5. Optional: Claude writes the draft through a Claude Code routine's API trigger, sent only the message ID.
+
+`classifyHeaders()` only takes headers, so a Gmail push handler could reuse it later. Alex's hourly Claude routine
+"Recruiter email watch" stays as the backup, and will skip threads this script has labeled once labels exist.
+
+The reasons for this approach are in [the decision record](../../docs/decisions/0001-recruiter-alert-apps-script.md).
