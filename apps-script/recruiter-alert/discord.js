@@ -22,10 +22,11 @@ function escapeDiscord(text) {
   return String(text || '').replace(/([\\*_~`|>[\]])/g, '\\$1');
 }
 
-/** One ping block for one message: {verdict, from, subject}. */
+/** One ping block for one message: {verdict, from, subject, drafted}. */
 function formatAlert(alert) {
   const heading = alert.verdict === 'direct' ? 'Recruiter email' : 'Maybe a recruiter email';
-  return `**${heading}**\nFrom: ${escapeDiscord(alert.from || '(no sender)')}\nSubject: ${escapeDiscord(alert.subject || '(no subject)')}`;
+  const draft = alert.drafted ? '\nDraft reply saved in Gmail' : '';
+  return `**${heading}**\nFrom: ${escapeDiscord(alert.from || '(no sender)')}\nSubject: ${escapeDiscord(alert.subject || '(no subject)')}${draft}`;
 }
 
 /**
