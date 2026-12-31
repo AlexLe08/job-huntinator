@@ -22,7 +22,8 @@ and promotes the top rows to "Leads". The pipeline: fetch → first-seen state �
   `tests/test_repo_hygiene.py` refuse them. Never force-add, move or copy such a file into a tracked path.
 - **Public ATS/feed APIs only.** No LinkedIn/Indeed scraping and no HTML scraping. LinkedIn/Indeed coverage comes only from alert
   emails in Alex's own Gmail (read-only).
-- Sheets: read Applications / Archive / Leads. Append to Scraper, and move Scraper rows older than 14 days to
+- Sheets: read Applications / Archive / Leads. `tracker queue` (`tracker.py`) also reads Applications for
+  `/fill-applications`, with the read-only Sheets scope, and never runs in CI because it prints tracker contents. Append to Scraper, and move Scraper rows older than 14 days to
   Scraper archive (`sheets.trim_scraper`, one all-or-nothing batchUpdate; Alex asked for this in Dec 2026). Never
   edit or delete anything else, and never delete a Scraper row without copying it to Scraper archive first.
 - Commit or push only when Alex asks; end commit messages with the attribution lines the harness provides.
@@ -61,7 +62,8 @@ scripts/cleanup-merged.sh [--apply]  # remove worktrees/branches whose PRs merge
   and optionally `enrich(client, job, company)`, which is called only for jobs that pass the cheap title/location filters.
   Register ATS sources in `sources/base.py` and feeds in `sources/aggregators.py`.
 - `filters.py` (title / location / red flags), `state.py` (first-seen and flood guard), `dedupe.py`, `sheets.py`, `run.py`
-  (pipeline + cross-source merge), `discovery.py` (suggested boards → GitHub job summary), `cli.py`.
+  (pipeline + cross-source merge), `discovery.py` (suggested boards → GitHub job summary), `tracker.py` (read-only
+  Applications queue for decision 0003), `cli.py`.
 - `scripts/`: the local launchd Workday-only pass (`workday-local.sh`, plist template, installer). CI runs
   `--skip-ats workday` because Cloudflare 429s Workday from GitHub runners; the Mac runs `--ats workday` with
   `state/workday/seen.json`. Also the worktree helpers listed under Commands.

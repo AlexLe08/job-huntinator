@@ -191,7 +191,13 @@ python -m jobscraper run [--dry-run] [--no-sheet] [--quiet] [--explain]
                          [--ats ATS ... | --skip-ats ATS ...] [--state PATH]
 python -m jobscraper validate-companies [--fix] [--all] [--shallow] [--only NAME ...]
 python -m jobscraper gmail-auth path/to/client_secret.json
+python -m jobscraper tracker queue [--json] [--status STATUS]
 ```
+
+`tracker queue` lists Applications rows whose Status is "Resume drafted – not submitted" (company, role, location,
+posting link, resume link), for the `/fill-applications` flow in decision 0003. It reads the Applications tab only,
+with the read-only Sheets scope and the same `.env` credentials as `run`, and it refuses to run in CI because its output
+holds tracker contents. `--json` is for a Claude Code session to read; `--status` lists another Status instead.
 
 The exit code is 1 if more than half of the boards fail. One failing board is logged and never stops the run.
 

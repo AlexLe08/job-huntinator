@@ -207,6 +207,8 @@ At each stop it says which step is his and in which tab, then waits until he typ
    Claude Code asked for permission to use Downloads, so he put the file in a folder inside the repo instead, which
    led to `job-hunt-docs/` and its guards.
 3. **`tracker queue`:** read-only, with fixture tests, plus an update to `CLAUDE.md`'s Sheets rule for the new reads.
+   **Built Dec 31:** `python -m jobscraper tracker queue [--json]`, read-only Sheets scope, Applications tab only,
+   refuses to run in CI. Status matching ignores the kind of dash, case and spacing.
 4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist):
    - transfer the Job Applications Tracker and the master experiences Doc to the job-search account, and share both
      back to his personal account as Editor;
