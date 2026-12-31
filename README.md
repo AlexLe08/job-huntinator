@@ -41,8 +41,9 @@ ruff check . && ruff format --check .       # lint + format (CI enforces both)
 python -m jobscraper run --dry-run --explain   # live APIs, writes nothing
 ```
 
-Optional but recommended: `pip install pre-commit && pre-commit install`. It runs ruff and a
-[gitleaks](https://github.com/gitleaks/gitleaks) secret scan on every commit. VS Code picks up `.vscode/` (interpreter,
+Recommended: `pip install pre-commit && pre-commit install`. It runs ruff, a
+[gitleaks](https://github.com/gitleaks/gitleaks) secret scan, and a check that refuses resume and cover letter files
+(`resumes/`, `.pdf`, `.doc`, `.docx`; see decision 0003) on every commit. VS Code picks up `.vscode/` (interpreter,
 pytest, format-on-save with Ruff) and suggests the extensions in `.vscode/extensions.json`. For `git blame` to skip the
 bulk-formatting commit, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 

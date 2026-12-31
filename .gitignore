@@ -29,3 +29,9 @@ __pycache__/
 build/
 dist/
 .DS_Store
+
+# resume and cover letter files (decision 0003): never commit them, this repo is public
+resumes/
+*.[pP][dD][fF]
+*.[dD][oO][cC]
+*.[dD][oO][cC][xX]

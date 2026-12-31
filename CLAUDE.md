@@ -16,6 +16,9 @@ and promotes the top rows to "Leads". The pipeline: fetch â†’ first-seen state â
 - **CI logs are public.** The workflow runs `--quiet`, which logs counts only. Never print job titles or links, and never
   print tracker contents in CI. Don't add artifact uploads (they're downloadable by any GitHub user).
 - Write the user's name as **"Alex"** or **"Alex Le"**, never "Alexander".
+- **Resumes stay local.** `resumes/` holds Alex's resume and cover letter PDFs/Docs for applications (decision 0003).
+  It and every `.pdf`/`.doc`/`.docx` are gitignored, and the `no-resume-files` pre-commit hook and
+  `tests/test_repo_hygiene.py` refuse them. Never force-add, move or copy such a file into a tracked path.
 - **Public ATS/feed APIs only.** No LinkedIn/Indeed scraping and no HTML scraping. LinkedIn/Indeed coverage comes only from alert
   emails in Alex's own Gmail (read-only).
 - Sheets: read Applications / Archive / Leads. Append to Scraper, and move Scraper rows older than 14 days to

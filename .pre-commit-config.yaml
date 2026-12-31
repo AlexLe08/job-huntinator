@@ -22,3 +22,10 @@ repos:
       - id: detect-private-key
       - id: end-of-file-fixer
       - id: trailing-whitespace
+  - repo: local
+    hooks:
+      - id: no-resume-files   # decision 0003: resumes and cover letters stay out of this public repo
+        name: no resume or cover letter files
+        entry: "Resume and cover letter files can't be committed (resumes/, .pdf, .doc, .docx). Unstage them."
+        language: fail
+        files: (?i)(^resumes/|\.(pdf|doc|docx)$)
