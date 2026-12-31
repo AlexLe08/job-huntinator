@@ -30,8 +30,8 @@ build/
 dist/
 .DS_Store
 
-# resume and cover letter files (decision 0003): never commit them, this repo is public
-resumes/
+# resumes, cover letters and other application documents (decision 0003): never commit them, this repo is public
+job-hunt-docs/
 *.[pP][dD][fF]
 *.[dD][oO][cC]
 *.[dD][oO][cC][xX]

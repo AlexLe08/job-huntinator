@@ -24,8 +24,8 @@ repos:
       - id: trailing-whitespace
   - repo: local
     hooks:
-      - id: no-resume-files   # decision 0003: resumes and cover letters stay out of this public repo
-        name: no resume or cover letter files
-        entry: "Resume and cover letter files can't be committed (resumes/, .pdf, .doc, .docx). Unstage them."
+      - id: no-resume-files   # decision 0003: application documents stay out of this public repo
+        name: no application documents
+        entry: "Application documents can't be committed (job-hunt-docs/, .pdf, .doc, .docx). Unstage them."
         language: fail
-        files: (?i)(^resumes/|\.(pdf|doc|docx)$)
+        files: (?i)(^job-hunt-docs/|\.(pdf|doc|docx)$)

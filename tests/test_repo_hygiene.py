@@ -1,4 +1,4 @@
-"""Resume and cover letter files never get into this public repo (decision 0003)."""
+"""Resumes, cover letters and other application documents never get into this public repo (decision 0003)."""
 
 import re
 import shutil
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-BLOCKED = re.compile(r"(^resumes/|\.(pdf|doc|docx)$)", re.I)
+BLOCKED = re.compile(r"(^job-hunt-docs/|\.(pdf|doc|docx)$)", re.I)
 
 
 def _git(*args: str) -> str:
@@ -28,7 +28,14 @@ def test_no_resume_files_are_tracked(in_git_checkout):
 
 @pytest.mark.parametrize(
     "path",
-    ["resumes/Alex_Le_Resume_Acme_Frontend_Engineer.pdf", "resumes/notes.txt", "cover.docx", "docs/x.PDF", "a.doc"],
+    [
+        "job-hunt-docs/Alex_Le_Resume_Acme_Frontend_Engineer.pdf",
+        "job-hunt-docs/notes.txt",
+        "job-hunt-docs/acme/answers.md",
+        "cover.docx",
+        "docs/x.PDF",
+        "a.doc",
+    ],
 )
 def test_resume_paths_are_gitignored(in_git_checkout, path):
     # check-ignore exits 0 when the path is ignored and 1 when it isn't
@@ -39,4 +46,4 @@ def test_resume_paths_are_gitignored(in_git_checkout, path):
 def test_pre_commit_hook_blocks_the_same_paths():
     config = (ROOT / ".pre-commit-config.yaml").read_text()
     assert "id: no-resume-files" in config
-    assert r"(?i)(^resumes/|\.(pdf|doc|docx)$)" in config
+    assert r"(?i)(^job-hunt-docs/|\.(pdf|doc|docx)$)" in config

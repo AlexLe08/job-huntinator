@@ -86,8 +86,9 @@ session in it, in small PRs:
 - **PDFs:** `python -m jobscraper export-resume` exports each resume Doc to PDF through the Drive API with the
   scraper's service account, which gets Viewer on the resumes folder, the master experiences Doc and the private steps Doc only. It also
   reads Docs Alex moved in by hand, which `drive.file` can't see. Each PDF keeps its Doc's title, which
-  `build_resume.py` already sets to a clean name such as `Alex_Le_Resume_<Company>_<Role>`. Files go to `resumes/`
-  inside this repo, which is gitignored and guarded (see Upload test result below).
+  `build_resume.py` already sets to a clean name such as `Alex_Le_Resume_<Company>_<Role>`. Files go to
+  `job-hunt-docs/` inside this repo, Alex's folder for resumes, cover letters and other documents made for an
+  application. It is gitignored and guarded (see the Why and the upload test in the build plan).
 - **Browser:** Claude in Chrome through the CLI's `/chrome`, in Alex's own Chrome, one application at a time, in a tab
   the session opens from the tracker's posting link. Playwright with a dedicated profile is the fallback for a site
   where Claude in Chrome can't fill or upload.
@@ -156,7 +157,7 @@ At each stop it says which step is his and in which tab, then waits until he typ
   week.
 - **The Doc's title as the PDF name.** Alex chose it. The title already names the company and role, which also lets
   the session check it attached the right file.
-- **PDFs in a gitignored `resumes/` folder inside the repo.** In the upload test, Claude Code asked for permission to
+- **Application documents in a gitignored `job-hunt-docs/` folder inside the repo.** In the upload test, Claude Code asked for permission to
   work in Downloads but works in the repo without asking, so Alex chose a folder in the repo and accepted the risk
   that the repo is public. Several guards cover a slip: the folder and every `.pdf`/`.doc`/`.docx` are gitignored, a
   pre-commit hook refuses to commit them, Claude Code's settings deny force-adding ignored files, and a test fails if
@@ -193,7 +194,7 @@ At each stop it says which step is his and in which tab, then waits until he typ
 | The wrong resume attached to an application | PDFs are named by company and role; the session checks the name against the row before uploading | Two rows for the same company and role; the session asks which |
 | The session submits, or accepts terms, for Alex | The stop list above; the command never presses Submit or ticks agreement boxes | A site whose "Next" also submits; the command reads each button's label before pressing it and stops when unsure |
 | A tracker write to the wrong row | Match by posting link; refuse zero or several matches; change only Status, Last Updated, Follow-up By | A posting link pasted wrong in the tracker |
-| Personal data in the public repo or CI logs | `resumes/`, `*.pdf`, `*.doc`, `*.docx` gitignored; a pre-commit hook refuses those paths; Claude Code may not force-add ignored files; a test fails if one is tracked; answers file, resume rules config and Playwright profile stay outside the repo or gitignored; the new commands never run in CI | A commit made without the pre-commit hook installed; the test catches it only in CI, after the push |
+| Personal data in the public repo or CI logs | `job-hunt-docs/`, `*.pdf`, `*.doc`, `*.docx` gitignored; a pre-commit hook refuses those paths; Claude Code may not force-add ignored files; a test fails if one is tracked; answers file, resume rules config and Playwright profile stay outside the repo or gitignored; the new commands never run in CI | A commit made without the pre-commit hook installed; the test catches it only in CI, after the push |
 | The service account reading more of Drive | It sees only what Alex shares with it | Sharing a parent folder by mistake |
 | The Google token leaking from the Mac or the routine | `drive.file` reaches only the script's own folder and Docs, in the job-search account; the token file is gitignored and never printed | Whoever holds it can read, change or delete the resumes the script made until Alex revokes it in that account |
 | The routine printing personal data in its logs | It follows the repo's logging rules (counts and IDs only), and its private steps come from the private Doc | A routine session's own transcript holds what it read, as the scheduled task's does today |
@@ -204,7 +205,7 @@ At each stop it says which step is his and in which tab, then waits until he typ
 2. **Upload test:** in the CLI with `/chrome`, attach a local PDF to a test file field, such as a form Alex makes in
    Google Forms. No real application. **Done Dec 31:** Alex ran it and the upload box showed the file's real name.
    Claude Code asked for permission to use Downloads, so he put the file in a folder inside the repo instead, which
-   led to `resumes/` and its guards.
+   led to `job-hunt-docs/` and its guards.
 3. **`tracker queue`:** read-only, with fixture tests, plus an update to `CLAUDE.md`'s Sheets rule for the new reads.
 4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist):
    - transfer the Job Applications Tracker and the master experiences Doc to the job-search account, and share both
