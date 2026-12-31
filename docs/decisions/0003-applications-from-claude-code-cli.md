@@ -22,6 +22,11 @@ Later on Dec 31 two more facts shaped the plan. A service account on a personal 
 gives it no Drive storage, and the usual fixes (a shared drive, or acting for the user) need a paid Workspace account.
 And Alex wants the scheduled resume task moved into job-huntinator too, so most of his job hunting lives in one place.
 
+Last, Alex chose to keep every job-hunt Google file under his job-search Google account (the one that already gets
+his job alerts and recruiter mail), not his personal account, where the resumes, the master experiences Doc and the
+Job Applications Tracker live today. He's fine with moving existing files or starting new ones there, and with
+editing existing tasks and routines so they all use that account.
+
 ## Options considered
 
 1. **Where it runs:** the Claude Code CLI on his Mac; the Claude desktop app's Claude Code; a session started remotely
@@ -44,6 +49,9 @@ And Alex wants the scheduled resume task moved into job-huntinator too, so most 
    folders the script made; the same sign-in with full Drive access, which can write into his hand-made Resumes
    folder but can also read and change everything else in his Drive; or keep the Claude Drive connector upload in the
    scheduled task. A service account can't do it (see Context).
+9. **Which Google account owns the files:** his personal account, as today, or his job-search account. For existing
+   resumes on a move: transfer ownership of each file, copy them, or start fresh and leave the old ones where they
+   are.
 
 ## Decision
 
@@ -56,11 +64,17 @@ session in it, in small PRs:
   name past schools and employers, and any Doc or folder IDs. They go in the private Doc described under Drafting, so
   the CLI and the cloud routine read the same rules, with a gitignored local copy for the CLI to use offline. Contact
   details are already passed in through the spec, not stored in the script.
-- **Creating Docs:** a new `python -m jobscraper google-auth` does a one-time Google sign-in as Alex on his Mac with
-  the `drive.file` scope and saves the token in a gitignored folder, the way `gmail-auth` works today. The Docs are
-  then Alex's own. A setup command makes a Drive folder for resumes and cover letters through that sign-in, and
-  `build_resume.py` uploads each new Doc into it. Alex moves the files from his hand-made Resumes folder into it once,
-  then removes the empty old folder.
+- **One Google account for the job hunt:** his job-search account owns the resumes folder, every new Doc, the private
+  steps Doc, the master experiences Doc and the Job Applications Tracker. The master Doc and the tracker move over by
+  ownership transfer, which keeps their links and IDs, so the scraper's sheet ID and every tracker link still work.
+  Both are then shared back to his personal account as Editor, so tools still signed in to that account keep working
+  while they're moved over. Existing resumes and cover letters stay in his personal account's Resumes folder as an
+  archive, shared with the job-search account as Viewer so the tracker's old resume links still open there. Only the
+  Docs for applications not yet submitted are copied into the new folder.
+- **Creating Docs:** a new `python -m jobscraper google-auth` does a one-time Google sign-in as his job-search account
+  on his Mac with the `drive.file` scope and saves the token in a gitignored folder, the way `gmail-auth` works
+  today. The Docs are then owned by that account. A setup command makes a Drive folder for resumes and cover letters through that sign-in, and
+  `build_resume.py` uploads each new Doc into it.
 - **Drafting:** a `/draft-resume` CLI command follows the scheduled task's drafting steps with the repo's
   `build_resume.py`, from his master experiences Doc, and adds the Applications row as today. The private steps
   (sheet details, phone rule, gap questions, resume rules) stay out of the public repo, in one private Doc that the
@@ -118,13 +132,22 @@ At each stop it says which step is his and in which tab, then waits until he typ
 - **Service account on one folder, for the PDFs.** It reuses credentials Alex already set up and can only see what he
   shares with it. An OAuth `drive.readonly` token would read all of his Drive, which is much wider than the job needs.
   His resumes had no folder of their own, so on Dec 31 he made Resumes; the script's own folder takes its place.
-- **A sign-in as Alex creates the Docs.** A service account has no Drive storage on a personal account, so the Docs
-  have to be made as Alex. A token on his Mac works for the CLI and, as a secret, for the routine.
+- **A sign-in as Alex's job-search account creates the Docs.** A service account has no Drive storage on a personal
+  account, so the Docs have to be made by one of his own accounts. A token on his Mac works for the CLI and, as a secret, for the routine.
 - **`drive.file` over full Drive access.** Google describes `drive.file` as reaching only files the app creates or
   that the user opens or shares with it through a picker. Google's own Java sample for making a folder and uploading
   into it uses `drive.file`, so the script can make its own folder and fill it. Google's docs don't say it can add
-  files to a folder made by hand, which is why the script makes the folder and Alex moves his files over once. Full
-  Drive access would avoid that move, but a leaked token could then read and change his whole Drive.
+  files to a folder made by hand, which is why the script makes the folder itself. Full Drive access could use a
+  hand-made folder, but a leaked token could then read and change that whole Drive.
+- **The job-search account owns it all.** Alex asked for it. It keeps job-hunt files and the tokens this public repo's
+  scripts use apart from his personal Drive, so a leaked token reaches job-hunt files only. That account already
+  receives the alerts and recruiter mail the tools read.
+- **Transfer the tracker and master Doc, not copy them.** A transfer keeps the file's ID and link, so the scraper,
+  routines and old links need no new ID. Google lets personal accounts transfer ownership, and the new owner accepts
+  it once per file. Copies would get new IDs and leave two trackers to drift.
+- **Leave old resumes as an archive.** Most are for applications already sent and are only kept for the record. A
+  transfer needs an accept per file, and copies made by hand still wouldn't be visible to `drive.file`. Copying just
+  the unsent ones gives `/fill-applications` what it needs with the least clicking.
 - **The service account stays for reading.** It already holds Sheets access, and as Viewer on the folder and two Docs it
   can export any Doc in the folder, including the ones Alex moved in by hand.
 - **A routine for the schedule.** It runs in the cloud on this repo, so it needs no Mac awake, and Claude Code reads the
@@ -168,28 +191,40 @@ At each stop it says which step is his and in which tab, then waits until he typ
 | A tracker write to the wrong row | Match by posting link; refuse zero or several matches; change only Status, Last Updated, Follow-up By | A posting link pasted wrong in the tracker |
 | Personal data in the public repo or CI logs | PDFs, answers file, resume rules config and Playwright profile live outside the repo or are gitignored; the new commands never run in CI; tests use made-up fixtures | A file copied into the repo by hand; `.gitignore` and the gitleaks hook catch some cases |
 | The service account reading more of Drive | It sees only what Alex shares with it | Sharing a parent folder by mistake |
-| The Google token leaking from the Mac or the routine | `drive.file` reaches only the script's own folder and Docs; the token file is gitignored and never printed | Whoever holds it can read, change or delete the resumes the script made until Alex revokes it in his Google account |
+| The Google token leaking from the Mac or the routine | `drive.file` reaches only the script's own folder and Docs, in the job-search account; the token file is gitignored and never printed | Whoever holds it can read, change or delete the resumes the script made until Alex revokes it in that account |
 | The routine printing personal data in its logs | It follows the repo's logging rules (counts and IDs only), and its private steps come from the private Doc | A routine session's own transcript holds what it read, as the scheduled task's does today |
 
 ## Build plan
 
 1. **This record** (docs only).
 2. **Upload test:** in the CLI with `/chrome`, attach a local PDF to a test file field, such as a form Alex makes in
-   Google Forms. No real application. Record the result here, since it decides step 9's upload path.
+   Google Forms. No real application. Record the result here, since it decides step 10's upload path.
 3. **`tracker queue`:** read-only, with fixture tests, plus an update to `CLAUDE.md`'s Sheets rule for the new reads.
-4. **`google-auth` and the folder:** the one-time `drive.file` sign-in, the setup command that makes the resumes
-   folder, README steps (enable the Drive API in the existing Cloud project, share the folder and the master Doc with
-   the service account as Viewer, move the old files over), and tests with a fake Drive client.
-5. **`export-resume`:** Drive export with the service account, the PDF folder in `.env`, and tests.
-6. **Move `build_resume.py` in:** the script, its rules loaded from the private Doc or the local copy, upload into
+4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist):
+   - transfer the Job Applications Tracker and the master experiences Doc to the job-search account, and share both
+     back to his personal account as Editor;
+   - share the personal account's old Resumes folder with the job-search account and the service account as Viewer;
+   - add the job-search account as a test user on the Cloud project's OAuth consent screen, if it isn't one yet;
+   - connect the job-search account's Google Drive in Claude Duet, or share the new resumes folder back to his
+     personal account, so Claude there still sees the new Docs;
+   - share the new folder, the master Doc and the private steps Doc with the scraper's service account as Viewer.
+     Shares made before an ownership transfer stay in place.
+5. **`google-auth` and the folder:** the one-time `drive.file` sign-in as the job-search account, the setup command
+   that makes the resumes folder, a copy step for the unsent applications' Docs (the service account
+   exports each old Doc as `.docx` from the archive, and the sign-in uploads it into the new folder as a new Doc, which
+   `drive.file` can then reach), README steps (enable the Drive API in
+   the existing Cloud project, share with the service account as Viewer), and tests with a fake Drive client.
+6. **`export-resume`:** Drive export with the service account, the PDF folder in `.env`, and tests.
+7. **Move `build_resume.py` in:** the script, its rules loaded from the private Doc or the local copy, upload into
    the folder, and tests on a made-up spec.
-7. **`/draft-resume`:** the drafting command, reading the private steps, adding the Applications row as today.
-8. **Routine:** the lead-screening routine on this repo and its secrets. Alex pauses the old task in the Claude app,
-   and deletes it after the routine's first clean week.
-9. **`/fill-applications`:** the command's instructions, the stop list, a template for the local answers file, and the
+8. **`/draft-resume`:** the drafting command, reading the private steps, adding the Applications row as today.
+9. **Routine:** the lead-screening routine on this repo and its secrets. Alex pauses the old task in the Claude app,
+   and deletes it after the routine's first clean week. The old task's Drive connector signs in to his personal
+   account, so its drafting part is retired once `/draft-resume` exists, not pointed at the new account.
+10. **`/fill-applications`:** the command's instructions, the stop list, a template for the local answers file, and the
    upload path step 2 picked.
-10. **`tracker mark-applied`:** the narrow write, with tests and the matching `CLAUDE.md` rule change, wired into step 9.
-11. **Optional:** a Playwright fallback with a dedicated profile; a README section for the backup entry points.
+11. **`tracker mark-applied`:** the narrow write, with tests and the matching `CLAUDE.md` rule change, wired into step 10.
+12. **Optional:** a Playwright fallback with a dedicated profile; a README section for the backup entry points.
 
 ## Consequences
 
@@ -201,8 +236,13 @@ At each stop it says which step is his and in which tab, then waits until he typ
   and a Claude Code routine. The old task is retired after the routine's first clean week.
 - Alex does a one-time Google sign-in on his Mac and adds that token and the service account JSON as routine
   secrets. If the OAuth app stays in testing mode, the token expires after 7 days, as the README notes for Gmail.
-- Alex moves his existing resumes and cover letters into the script's folder once. The service account reads the
-  folder and the master experiences Doc, and the private steps and resume rules live in one private Doc.
+- All job-hunt Google files live under his job-search account. The tracker and master Doc keep their links, old
+  resumes stay in his personal Drive as a shared archive, and only unsent applications' Docs are copied. The service
+  account reads the new folder, the master Doc and the private steps Doc, which holds the private steps and resume
+  rules.
+- Tools that still sign in to his personal Google account (Claude Duet's Drive and Sheets connectors, the weekly
+  tracker review, the networking events scan, the application-update channel) keep working through the Editor share
+  back. They see the new resumes only once the job-search Drive is connected or the folder is shared back.
 - The repo gains a resume builder and Drive code, so `CLAUDE.md`'s rules grow a Drive section: create only in the
   script's folder, never delete.
 - `CLAUDE.md`'s Sheets rule widens to the queue read and one narrow Applications write, with tests.
