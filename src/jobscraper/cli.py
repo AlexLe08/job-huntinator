@@ -214,6 +214,23 @@ def cmd_gmail_auth(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tracker_queue(args: argparse.Namespace) -> int:
+    from .sheets import SheetsNotConfigured
+    from .tracker import DEFAULT_STATUS, TrackerError, format_items, in_ci, read_applications, waiting_rows
+
+    if in_ci():
+        print("tracker queue prints tracker contents, so it doesn't run in CI (its logs are public).", file=sys.stderr)
+        return 2
+    load_dotenv(ROOT / ".env")
+    try:
+        items = waiting_rows(read_applications(), status=args.status or DEFAULT_STATUS)
+    except (SheetsNotConfigured, TrackerError) as e:
+        print(f"tracker queue: {e}", file=sys.stderr)
+        return 1
+    print(format_items(items, as_json=args.json))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="jobscraper", description="Poll public ATS job boards for fresh frontend roles.")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -266,6 +283,13 @@ def build_parser() -> argparse.ArgumentParser:
         "client_secret", help="path to the OAuth client JSON downloaded from Google Cloud (Desktop app type)"
     )
     g.set_defaults(func=cmd_gmail_auth)
+
+    t = sub.add_parser("tracker", help="read the Job Applications Tracker (local use only, never in CI)")
+    tsub = t.add_subparsers(dest="tracker_cmd", required=True)
+    q = tsub.add_parser("queue", help="list Applications rows whose resume is drafted but not submitted (read-only)")
+    q.add_argument("--json", action="store_true", help="print JSON for a Claude Code session to read")
+    q.add_argument("--status", help='Status value to list (default: "Resume drafted – not submitted")')
+    q.set_defaults(func=cmd_tracker_queue)
 
     v = sub.add_parser("validate-companies", help="check every board token resolves; auto-detect ATS")
     v.add_argument("--companies", default=str(DEFAULT_COMPANIES))
