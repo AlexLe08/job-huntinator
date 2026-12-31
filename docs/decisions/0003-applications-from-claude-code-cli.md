@@ -42,11 +42,18 @@ Build an on-demand `/fill-applications` command for a Claude Code CLI session in
 
 - **Queue:** `python -m jobscraper tracker queue` lists Applications rows with Status `Resume drafted – not submitted`,
   with company, role, posting link and resume link. It only reads.
-- **Resumes:** the scheduled task keeps drafting them for now. Moving drafting into the CLI is a later, optional step.
+- **Resumes:** the scheduled task keeps drafting them for now, and saves each new resume and cover letter Doc in
+  Alex's Drive folder **Resumes** (made Dec 31, with the existing ones moved in). Its upload step sets that folder as
+  the parent, since `build_resume.py` only writes local files.
+- **`build_resume.py` moves into this repo,** so the CLI and the scheduled task run the same copy. Before it moves, its
+  personal parts go into a gitignored local config: the resume rules that name past schools and employers, and any
+  Doc or folder IDs. Contact details are already passed in through the spec, not stored in the script. The scheduled
+  task's prompt then points at the repo copy instead of the Drive one. Drafting from the CLI stays a later, optional
+  step.
 - **PDFs:** `python -m jobscraper export-resume` exports each resume Doc to PDF through the Drive API with the
-  scraper's service account, which gets Viewer on one resumes folder. Files go to a folder outside the repo (set in
-  `.env`), named after the Doc's title, which `build_resume.py` already sets to a clean name such as
-  `Alex_Le_Resume_<Company>_<Role>`.
+  scraper's service account, which gets Viewer on the Resumes folder only. Each PDF keeps its Doc's title, which
+  `build_resume.py` already sets to a clean name such as `Alex_Le_Resume_<Company>_<Role>`. Files go to a folder on
+  the Mac outside the repo, such as one in Documents, with its path in the gitignored `.env`.
 - **Browser:** Claude in Chrome through the CLI's `/chrome`, in Alex's own Chrome, one application at a time, in a tab
   the session opens from the tracker's posting link. Playwright with a dedicated profile is the fallback for a site
   where Claude in Chrome can't fill or upload.
@@ -88,7 +95,16 @@ At each stop it says which step is his and in which tab, then waits until he typ
 - **Keep drafting in the scheduled task for now.** It works today and holds the private drafting steps, which can't go
   in this public repo. The CLI starts where that flow stops, so the first PRs change nothing that works.
 - **Service account on one folder, for the PDFs.** It reuses credentials Alex already set up and can only see what he
-  shares with it. An OAuth `drive.readonly` token would read all of his Drive. Exporting the Google Doc, not the
+  shares with it. An OAuth `drive.readonly` token would read all of his Drive, which is much wider than the job needs.
+  Before Dec 31 his resumes had no folder of their own, so he made Resumes for this.
+- **The scheduled task keeps uploading.** A service account has no Drive storage of its own, so it can't create the
+  Docs in Alex's folder; the scheduled task uploads them as Alex. Read-only access is all the CLI needs.
+- **The Doc's title as the PDF name.** Alex chose it. The title already names the company and role, which also lets
+  the session check it attached the right file.
+- **PDFs outside the repo.** The repo is public, so a gitignored folder inside it is one `.gitignore` slip away from
+  pushing his resumes. A folder elsewhere on the Mac can't be committed by accident.
+- **One copy of `build_resume.py`.** Two copies, one in Drive and one here, would drift apart. Its personal rules move
+  to local config first because the repo is public. Exporting the Google Doc, not the
   original `.docx`, keeps any edit he made in Docs and matches what he saw there.
 - **Claude in Chrome first.** It uses his real Chrome with his saved sign-ins and password manager, and he can watch each
   tab. Its limit to Claude-opened tabs doesn't matter here, since the session opens the posting itself. Its file
@@ -118,38 +134,39 @@ At each stop it says which step is his and in which tab, then waits until he typ
 | The wrong resume attached to an application | PDFs are named by company and role; the session checks the name against the row before uploading | Two rows for the same company and role; the session asks which |
 | The session submits, or accepts terms, for Alex | The stop list above; the command never presses Submit or ticks agreement boxes | A site whose "Next" also submits; the command reads each button's label before pressing it and stops when unsure |
 | A tracker write to the wrong row | Match by posting link; refuse zero or several matches; change only Status, Last Updated, Follow-up By | A posting link pasted wrong in the tracker |
-| Personal data in the public repo or CI logs | PDFs, answers file and Playwright profile live outside the repo; the new commands never run in CI; tests use made-up fixtures | A file copied into the repo by hand; `.gitignore` and the gitleaks hook catch some cases |
+| Personal data in the public repo or CI logs | PDFs, answers file, resume rules config and Playwright profile live outside the repo or are gitignored; the new commands never run in CI; tests use made-up fixtures | A file copied into the repo by hand; `.gitignore` and the gitleaks hook catch some cases |
 | The service account reading more of Drive | It sees only what Alex shares with it | Sharing a parent folder by mistake |
 
 ## Build plan
 
 1. **This record** (docs only).
 2. **Upload test:** in the CLI with `/chrome`, attach a local PDF to a test file field, such as a form Alex makes in
-   Google Forms. No real application. Record the result here, since it decides step 5's upload path.
+   Google Forms. No real application. Record the result here, since it decides step 6's upload path.
 3. **`tracker queue`:** read-only, with fixture tests, plus an update to `CLAUDE.md`'s Sheets rule for the new reads.
 4. **`export-resume`:** Drive export with the service account, README setup (enable the Drive API in the existing
    Cloud project, share the resumes folder as Viewer, set the PDF folder in `.env`), and tests.
-5. **`/fill-applications`:** the command's instructions, the stop list, a template for the local answers file, and the
+5. **Move `build_resume.py` in:** the script with its personal rules read from a gitignored config, tests on a
+   made-up spec, and the change to the scheduled task's prompt (to the repo copy and the Resumes folder), which Alex
+   makes in the Claude app.
+6. **`/fill-applications`:** the command's instructions, the stop list, a template for the local answers file, and the
    upload path step 2 picked.
-6. **`tracker mark-applied`:** the narrow write, with tests and the matching `CLAUDE.md` rule change, wired into step 5.
-7. **Optional:** a Playwright fallback with a dedicated profile; drafting resumes from the CLI; a section in the README
+7. **`tracker mark-applied`:** the narrow write, with tests and the matching `CLAUDE.md` rule change, wired into step 6.
+8. **Optional:** a Playwright fallback with a dedicated profile; drafting resumes from the CLI; a section in the README
    for the backup entry points.
-
-## Open questions for Alex
-
-- Do all tailored resume Docs land in one Drive folder that can be shared with the service account?
-- Should the PDF keep the Doc's title as its name, or use one fixed name for every application?
-- Where on the Mac should the PDFs go?
-- Should `build_resume.py` move into this public repo, so drafting can later run from the CLI?
 
 ## Consequences
 
 - Alex runs `/fill-applications` when he has time to apply. The session does the reading, exporting, filling and
   uploading, and he signs in, answers the personal questions and submits.
-- The scraper's service account gains read access to the resumes folder, and Alex enables the Drive API once.
+- The scraper's service account gains read access to the Resumes folder, and Alex enables the Drive API once. Any
+  resume Doc saved outside that folder can't be exported until it's moved in.
+- The scheduled task's prompt changes twice: it saves new Docs in Resumes, and later it runs the repo's
+  `build_resume.py`.
+- The repo gains a resume builder, with its personal rules kept in a local config that each machine needs a copy of.
 - `CLAUDE.md`'s Sheets rule widens to the queue read and one narrow Applications write, with tests.
 - Claude in Chrome's file upload decides how much the first version does alone. If it fails, every upload costs Alex a
   drag, or a site moves to Playwright.
 - The backups share the CLI's commands and Claude plan, so they cover being away from the desk, not usage limits.
-- Revisit when: Claude in Chrome or Claude Code gains or loses file upload; the scheduled task stops drafting resumes;
+- Revisit when: Claude in Chrome or Claude Code gains or loses file upload; the scheduled task stops drafting resumes
+  or stops using the Resumes folder;
   a site breaks the fill often; or Alex wants Claude to handle a step on the stop list.
