@@ -1,11 +1,15 @@
 /**
- * Recruiter alert: log and ping.
+ * Recruiter alert: log, label, draft and ping.
  *
  * Every minute, reads the inbox mail that arrived since the last run, classifies each message with
- * classifyHeaders() (classify.js), writes one line per message to the execution log, and posts the
- * direct and maybe ones to Discord (discord.js). It changes nothing in Gmail: the manifest asks only
- * for the gmail.metadata scope, which can read headers and labels but can't read bodies, add labels,
- * make drafts or send mail.
+ * classifyHeaders() (classify.js) and writes one line per message to the execution log. A direct
+ * recruiter email gets the "Recruiters" and Important labels on its thread and, unless the thread is
+ * already handled, a template reply draft (template.js, reply.js). Direct and maybe mail is posted to
+ * Discord (discord.js).
+ *
+ * The gmail.modify scope this needs could also send, archive or trash mail; this code never does. It
+ * only reads, adds labels and saves drafts, and test/main.test.js fails if a send, trash or label
+ * removal call appears.
  *
  * Functions to run from the Apps Script editor:
  *   installTrigger()  start the 1-minute check (replaces an existing one)
@@ -20,7 +24,18 @@ const MAX_HISTORY_PAGES = 5; // 100 history records a page; a normal minute has 
 const MAX_MESSAGES_PER_RUN = 50; // keeps one run well under its time budget after a backlog
 const RECENT_COUNT = 20; // messages logRecent() reads
 const SKIP_LABELS = ['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CHAT'];
-const HEADERS = ['From', 'Reply-To', 'Subject', 'Precedence', 'Auto-Submitted', 'List-Id', 'List-Unsubscribe'];
+const HEADERS = [
+  'From',
+  'Reply-To',
+  'Subject',
+  'Precedence',
+  'Auto-Submitted',
+  'List-Id',
+  'List-Unsubscribe',
+  'Message-ID',
+  'References',
+];
+const RECRUITERS_LABEL = 'Recruiters'; // the same label the hourly Claude watch uses
 const SUBJECT_MAX = 80;
 
 /** Trigger entry point. Exits after one Gmail call when nothing is new. */
@@ -80,7 +95,9 @@ function checkInbox_() {
     const checked = ids.slice(0, MAX_MESSAGES_PER_RUN);
     for (const id of checked) {
       const result = logMessage_(id);
-      if (result) alerts.push(result);
+      if (!result) continue;
+      if (result.verdict === 'direct') handleDirect_(result);
+      alerts.push(result);
     }
     if (ids.length > checked.length || pageToken) {
       const total = pageToken ? `more than ${ids.length}` : String(ids.length);
@@ -149,7 +166,83 @@ function logMessage_(id) {
   let subject = headerValue(headers, 'Subject').replace(/\s+/g, ' ').trim();
   if (subject.length > SUBJECT_MAX) subject = subject.slice(0, SUBJECT_MAX - 1) + '…';
   console.log(`[${result.verdict}] ${result.from || '(no sender)'} | ${subject} | ${result.reason} | ${category} | id ${id}`);
-  return { verdict: result.verdict, from: result.from, subject: subject };
+  return {
+    id: id,
+    threadId: msg.threadId,
+    verdict: result.verdict,
+    from: result.from,
+    fromHeader: headerValue(headers, 'From'),
+    subject: subject,
+    fullSubject: headerValue(headers, 'Subject'),
+    messageId: headerValue(headers, 'Message-ID'),
+    references: headerValue(headers, 'References'),
+    drafted: false,
+  };
+}
+
+/**
+ * Label a direct recruiter email's thread "Recruiters" + Important, and save a template reply draft unless the
+ * thread already has one, already carries the label (the hourly watch or an earlier run handled it) or already
+ * holds a message Alex sent. Keeps the thread in the inbox. A failure is logged and the run goes on.
+ */
+function handleDirect_(info) {
+  try {
+    const thread = Gmail.Users.Threads.get('me', info.threadId, { format: 'minimal' });
+    const threadLabels = [];
+    for (const m of thread.messages || []) for (const l of m.labelIds || []) threadLabels.push(l);
+    const labelId = recruitersLabelId_();
+    if (threadLabels.indexOf(labelId) !== -1) {
+      console.log(`  id ${info.id}: thread already labeled ${RECRUITERS_LABEL}; no draft`);
+      return;
+    }
+    let note;
+    if (threadLabels.indexOf('DRAFT') !== -1) {
+      note = 'thread already has a draft, so no new one';
+    } else if (threadLabels.indexOf('SENT') !== -1) {
+      note = 'you already wrote in this thread, so no draft';
+    } else {
+      createReplyDraft_(info);
+      info.drafted = true;
+      note = 'draft saved';
+    }
+    // Labeled after the draft, so a run that stops halfway is caught by the DRAFT check next time.
+    Gmail.Users.Threads.modify({ addLabelIds: [labelId, 'IMPORTANT'] }, 'me', info.threadId);
+    console.log(`  id ${info.id}: labeled ${RECRUITERS_LABEL} and Important; ${note}`);
+  } catch (err) {
+    console.warn(`  id ${info.id}: couldn't label or draft: ${String((err && err.message) || err).slice(0, 200)}`);
+  }
+}
+
+/** The id of the "Recruiters" label, made if it doesn't exist yet. */
+function recruitersLabelId_() {
+  const res = Gmail.Users.Labels.list('me');
+  for (const label of res.labels || []) {
+    if (label.name === RECRUITERS_LABEL) return label.id;
+  }
+  const made = Gmail.Users.Labels.create(
+    { name: RECRUITERS_LABEL, labelListVisibility: 'labelShow', messageListVisibility: 'show' },
+    'me',
+  );
+  console.log(`Made the ${RECRUITERS_LABEL} label.`);
+  return made.id;
+}
+
+/** Save the template reply as a draft in the same thread, to the sender's address only. Never sends it. */
+function createReplyDraft_(info) {
+  const raw = buildReplyRaw(
+    {
+      to: info.from,
+      subject: info.fullSubject,
+      messageId: info.messageId,
+      references: info.references,
+      body: draftBody(DRAFT_TEMPLATE, info.fromHeader),
+    },
+    (text) => Utilities.base64Encode(text, Utilities.Charset.UTF_8),
+  );
+  Gmail.Users.Drafts.create(
+    { message: { raw: Utilities.base64EncodeWebSafe(raw, Utilities.Charset.UTF_8), threadId: info.threadId } },
+    'me',
+  );
 }
 
 /**
