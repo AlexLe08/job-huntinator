@@ -22,3 +22,10 @@ repos:
       - id: detect-private-key
       - id: end-of-file-fixer
       - id: trailing-whitespace
+  - repo: local
+    hooks:
+      - id: no-resume-files   # decision 0003: application documents stay out of this public repo
+        name: no application documents
+        entry: "Application documents can't be committed (job-hunt-docs/, .pdf, .doc, .docx). Unstage them."
+        language: fail
+        files: (?i)(^job-hunt-docs/|\.(pdf|doc|docx)$)

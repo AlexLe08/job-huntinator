@@ -29,3 +29,9 @@ __pycache__/
 build/
 dist/
 .DS_Store
+
+# resumes, cover letters and other application documents (decision 0003): never commit them, this repo is public
+job-hunt-docs/
+*.[pP][dD][fF]
+*.[dD][oO][cC]
+*.[dD][oO][cC][xX]

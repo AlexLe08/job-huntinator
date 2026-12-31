@@ -11,7 +11,11 @@
       "Bash(gh secret *)",
       "Bash(gh ruleset *)",
       "Bash(ssh *)",
-      "Bash(scp *)"
+      "Bash(scp *)",
+      "Bash(git add -f*)",
+      "Bash(git add --force*)",
+      "Bash(git add * -f*)",
+      "Bash(git add * --force*)"
     ],
     "ask": [
       "Bash(npm start*)",

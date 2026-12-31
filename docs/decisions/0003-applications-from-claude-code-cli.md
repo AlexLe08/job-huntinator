@@ -1,6 +1,6 @@
 # 0003: Draft resumes and fill out applications from job-huntinator
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-31)
 - **Date:** 2026-12-31
 
 ## Context
@@ -86,13 +86,15 @@ session in it, in small PRs:
 - **PDFs:** `python -m jobscraper export-resume` exports each resume Doc to PDF through the Drive API with the
   scraper's service account, which gets Viewer on the resumes folder, the master experiences Doc and the private steps Doc only. It also
   reads Docs Alex moved in by hand, which `drive.file` can't see. Each PDF keeps its Doc's title, which
-  `build_resume.py` already sets to a clean name such as `Alex_Le_Resume_<Company>_<Role>`. Files go to a folder on
-  the Mac outside the repo, such as one in Documents, with its path in the gitignored `.env`.
+  `build_resume.py` already sets to a clean name such as `Alex_Le_Resume_<Company>_<Role>`. Files go to
+  `job-hunt-docs/` inside this repo, Alex's folder for resumes, cover letters and other documents made for an
+  application. It is gitignored and guarded (see the Why and the upload test in the build plan).
 - **Browser:** Claude in Chrome through the CLI's `/chrome`, in Alex's own Chrome, one application at a time, in a tab
   the session opens from the tracker's posting link. Playwright with a dedicated profile is the fallback for a site
   where Claude in Chrome can't fill or upload.
-- **Upload:** Claude in Chrome's upload tool with the local PDF path, if a first test shows it can read files on the
-  Mac. If it can't, Playwright's file upload, and then `open -R <pdf>` so Alex drags the file in.
+- **Upload:** Claude in Chrome's upload tool with the local PDF path. The Dec 31 test confirmed it works from the CLI
+  and keeps the real file name. Playwright's file upload, and then `open -R <pdf>` so Alex drags the file in, stay
+  as fallbacks for a site where it fails.
 - **Tracker:** after Alex says he submitted and the page shows a confirmation,
   `python -m jobscraper tracker mark-applied <posting link>` sets that row's Status to `Applied`, Last Updated to today
   and Follow-up By to 7 days later. It refuses to write if the link matches no row or more than one row.
@@ -155,14 +157,17 @@ At each stop it says which step is his and in which tab, then waits until he typ
   week.
 - **The Doc's title as the PDF name.** Alex chose it. The title already names the company and role, which also lets
   the session check it attached the right file.
-- **PDFs outside the repo.** The repo is public, so a gitignored folder inside it is one `.gitignore` slip away from
-  pushing his resumes. A folder elsewhere on the Mac can't be committed by accident.
+- **Application documents in a gitignored `job-hunt-docs/` folder inside the repo.** In the upload test, Claude Code asked for permission to
+  work in Downloads but works in the repo without asking, so Alex chose a folder in the repo and accepted the risk
+  that the repo is public. Several guards cover a slip: the folder and every `.pdf`/`.doc`/`.docx` are gitignored, a
+  pre-commit hook refuses to commit them, Claude Code's settings deny force-adding ignored files, and a test fails if
+  any such file is tracked. A folder outside the repo would still be safer, and stays an easy switch.
 - **One copy of `build_resume.py`.** Two copies, one in Drive and one here, would drift apart. Its personal rules move
   to local config first because the repo is public. Exporting the Google Doc, not the
   original `.docx`, keeps any edit he made in Docs and matches what he saw there.
 - **Claude in Chrome first.** It uses his real Chrome with his saved sign-ins and password manager, and he can watch each
   tab. Its limit to Claude-opened tabs doesn't matter here, since the session opens the posting itself. Its file
-  upload from the CLI is unconfirmed, so the first build step tests it.
+  upload from the CLI passed the Dec 31 test.
 - **Playwright as the fallback.** Its file upload takes a real path and keeps the file name, but its browser starts
   signed out of every site and some job sites block automated browsers. Attaching to his Chrome over the debugging port
   doesn't avoid that, because recent Chrome versions don't allow it on the main profile.
@@ -189,7 +194,7 @@ At each stop it says which step is his and in which tab, then waits until he typ
 | The wrong resume attached to an application | PDFs are named by company and role; the session checks the name against the row before uploading | Two rows for the same company and role; the session asks which |
 | The session submits, or accepts terms, for Alex | The stop list above; the command never presses Submit or ticks agreement boxes | A site whose "Next" also submits; the command reads each button's label before pressing it and stops when unsure |
 | A tracker write to the wrong row | Match by posting link; refuse zero or several matches; change only Status, Last Updated, Follow-up By | A posting link pasted wrong in the tracker |
-| Personal data in the public repo or CI logs | PDFs, answers file, resume rules config and Playwright profile live outside the repo or are gitignored; the new commands never run in CI; tests use made-up fixtures | A file copied into the repo by hand; `.gitignore` and the gitleaks hook catch some cases |
+| Personal data in the public repo or CI logs | `job-hunt-docs/`, `*.pdf`, `*.doc`, `*.docx` gitignored; a pre-commit hook refuses those paths; Claude Code may not force-add ignored files; a test fails if one is tracked; answers file, resume rules config and Playwright profile stay outside the repo or gitignored; the new commands never run in CI | A commit made without the pre-commit hook installed; the test catches it only in CI, after the push |
 | The service account reading more of Drive | It sees only what Alex shares with it | Sharing a parent folder by mistake |
 | The Google token leaking from the Mac or the routine | `drive.file` reaches only the script's own folder and Docs, in the job-search account; the token file is gitignored and never printed | Whoever holds it can read, change or delete the resumes the script made until Alex revokes it in that account |
 | The routine printing personal data in its logs | It follows the repo's logging rules (counts and IDs only), and its private steps come from the private Doc | A routine session's own transcript holds what it read, as the scheduled task's does today |
@@ -198,7 +203,9 @@ At each stop it says which step is his and in which tab, then waits until he typ
 
 1. **This record** (docs only).
 2. **Upload test:** in the CLI with `/chrome`, attach a local PDF to a test file field, such as a form Alex makes in
-   Google Forms. No real application. Record the result here, since it decides step 10's upload path.
+   Google Forms. No real application. **Done Dec 31:** Alex ran it and the upload box showed the file's real name.
+   Claude Code asked for permission to use Downloads, so he put the file in a folder inside the repo instead, which
+   led to `job-hunt-docs/` and its guards.
 3. **`tracker queue`:** read-only, with fixture tests, plus an update to `CLAUDE.md`'s Sheets rule for the new reads.
 4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist):
    - transfer the Job Applications Tracker and the master experiences Doc to the job-search account, and share both
@@ -246,8 +253,11 @@ At each stop it says which step is his and in which tab, then waits until he typ
 - The repo gains a resume builder and Drive code, so `CLAUDE.md`'s rules grow a Drive section: create only in the
   script's folder, never delete.
 - `CLAUDE.md`'s Sheets rule widens to the queue read and one narrow Applications write, with tests.
-- Claude in Chrome's file upload decides how much the first version does alone. If it fails, every upload costs Alex a
-  drag, or a site moves to Playwright.
+- Claude in Chrome's file upload works from the CLI, so the first version can attach files itself. A site where it
+  fails costs Alex a drag, or moves to Playwright.
+- Resume and cover letter files sit inside the public repo's folder. The guards make an accidental commit unlikely,
+  but a file pushed by mistake is public at once and must be treated as leaked (remove it and rewrite history only
+  with Alex's say).
 - The backups share the CLI's commands and Claude plan, so they cover being away from the desk, not usage limits.
 - Revisit when: Claude in Chrome or Claude Code gains or loses file upload; Google changes what `drive.file` can
   reach; the routine can't run unattended; a site breaks the fill often; or Alex wants Claude to handle a step on
