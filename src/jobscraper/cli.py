@@ -5,6 +5,8 @@ import logging
 import sys
 from pathlib import Path
 
+from .http import FetchError
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_COMPANIES = ROOT / "config" / "companies.yaml"
 
@@ -231,6 +233,128 @@ def cmd_tracker_queue(args: argparse.Namespace) -> int:
     return 0
 
 
+DRIVE_TOKEN_PATH = ROOT / "state" / "google" / "drive-token.json"
+
+
+def _drive_preflight(cmd: str) -> bool:
+    from .tracker import in_ci
+
+    if in_ci():
+        print(f"drive {cmd} handles Alex's application documents, so it doesn't run in CI.", file=sys.stderr)
+        return False
+    load_dotenv(ROOT / ".env")
+    return True
+
+
+def _drive_client():
+    from .http import PoliteClient
+
+    return PoliteClient(timeout=60.0, retries=2, delay=0.2)
+
+
+def cmd_drive_auth(args: argparse.Namespace) -> int:
+    import os
+
+    from . import gdrive
+
+    if not _drive_preflight("auth"):
+        return 2
+    creds = gdrive.run_auth_flow(args.client_secret)
+    with _drive_client() as client:
+        email = gdrive.Drive(client, creds.token).account_email()
+    try:
+        gdrive.check_account(email, os.environ.get(gdrive.ACCOUNT_ENV))
+    except gdrive.DriveError as e:
+        print(f"drive auth: {e}", file=sys.stderr)
+        return 1
+    token_path = Path(args.token)
+    gdrive.save_token(creds.to_json(), token_path)
+    print(f"Signed in as {email} (drive.file only). Token saved to {token_path} (gitignored, owner-only).")
+    print("Next: python -m jobscraper drive setup-folder")
+    return 0
+
+
+def cmd_drive_setup_folder(args: argparse.Namespace) -> int:
+    from . import gdrive
+
+    if not _drive_preflight("setup-folder"):
+        return 2
+    try:
+        with _drive_client() as client:
+            drive = gdrive.Drive(client, gdrive.user_access_token(Path(args.token)))
+            folder, created = gdrive.ensure_folder(drive, args.name)
+            if args.share_with_service_account:
+                sa_email = gdrive.service_account_info().get("client_email", "")
+                if not sa_email:
+                    raise gdrive.DriveError("GOOGLE_SERVICE_ACCOUNT_JSON has no client_email")
+                drive.share_reader(folder["id"], sa_email)
+    except (gdrive.DriveError, FetchError) as e:
+        print(f"drive setup-folder: {e}", file=sys.stderr)
+        return 1
+    print(("Made" if created else "Found") + f" the folder {folder['name']!r}.")
+    if args.share_with_service_account:
+        print("Shared it with the scraper's service account as Viewer (no email sent).")
+    print(f"Add this line to .env:\n{gdrive.FOLDER_ENV}={folder['id']}")
+    return 0
+
+
+def cmd_drive_copy(args: argparse.Namespace) -> int:
+    import os
+
+    from . import gdrive
+
+    if not _drive_preflight("copy"):
+        return 2
+    folder_id = args.folder or os.environ.get(gdrive.FOLDER_ENV, "").strip()
+    if not folder_id:
+        print(
+            f"drive copy: set {gdrive.FOLDER_ENV} in .env (from `drive setup-folder`) or pass --folder", file=sys.stderr
+        )
+        return 1
+    links = list(args.doc or [])
+    if args.waiting:
+        from .tracker import TrackerError, read_applications, waiting_rows
+
+        try:
+            links += [i.resume_link for i in waiting_rows(read_applications()) if i.resume_link]
+        except TrackerError as e:
+            print(f"drive copy: {e}", file=sys.stderr)
+            return 1
+    ids, bad = [], []
+    for link in links:
+        doc_id = gdrive.doc_id_from_link(link)
+        (ids if doc_id else bad).append(doc_id or link)
+    ids = list(dict.fromkeys(ids))
+    for link in bad:
+        print(f"skipped, not a Google Doc link: {link}")
+    if not ids:
+        print("Nothing to copy.")
+        return 1 if bad else 0
+    if args.dry_run:
+        print(f"Would copy {len(ids)} Doc(s) into the folder: " + ", ".join(ids))
+        return 0
+    failed = 0
+    try:
+        with _drive_client() as client:
+            reader = gdrive.Drive(client, gdrive.service_account_token())
+            writer = gdrive.Drive(client, gdrive.user_access_token(Path(args.token)))
+            for doc_id in ids:
+                try:
+                    r = gdrive.copy_doc(reader, writer, doc_id, folder_id)
+                except (gdrive.DriveError, FetchError) as e:
+                    failed += 1
+                    print(f"failed {doc_id}: {e}")
+                    continue
+                print(f"copied {doc_id} -> {r.new_link or r.new_id}")
+    except gdrive.DriveError as e:
+        print(f"drive copy: {e}", file=sys.stderr)
+        return 1
+    print(
+        f"{len(ids) - failed} copied, {failed} failed. The originals are unchanged; update the tracker links by hand."
+    )
+    return 1 if failed else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="jobscraper", description="Poll public ATS job boards for fresh frontend roles.")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -290,6 +414,29 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--json", action="store_true", help="print JSON for a Claude Code session to read")
     q.add_argument("--status", help='Status value to list (default: "Resume drafted – not submitted")')
     q.set_defaults(func=cmd_tracker_queue)
+
+    d = sub.add_parser("drive", help="Drive folder and Docs for application documents (local use only, never in CI)")
+    dsub = d.add_subparsers(dest="drive_cmd", required=True)
+    da = dsub.add_parser("auth", help="one-time local sign-in as the job-search Google account (drive.file only)")
+    da.add_argument("client_secret", help="path to the OAuth client JSON (Desktop app type) from Google Cloud")
+    da.add_argument("--token", default=str(DRIVE_TOKEN_PATH), help="where to save the token (keep it gitignored)")
+    da.set_defaults(func=cmd_drive_auth)
+    df = dsub.add_parser("setup-folder", help="make (or find) this tool's resumes folder and print its ID")
+    df.add_argument("--name", default="Resumes", help="folder name (default: Resumes)")
+    df.add_argument(
+        "--share-with-service-account",
+        action="store_true",
+        help="give the scraper's service account Viewer access to the folder, without an email",
+    )
+    df.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
+    df.set_defaults(func=cmd_drive_setup_folder)
+    dc = dsub.add_parser("copy", help="copy Docs into the folder as new Docs (the originals stay as they are)")
+    dc.add_argument("--waiting", action="store_true", help="the resumes of applications drafted but not submitted")
+    dc.add_argument("--doc", nargs="+", metavar="LINK", help="Google Doc links or IDs, e.g. a cover letter")
+    dc.add_argument("--folder", help="folder ID (default: GOOGLE_RESUMES_FOLDER_ID from .env)")
+    dc.add_argument("--dry-run", action="store_true", help="list what would be copied; change nothing")
+    dc.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
+    dc.set_defaults(func=cmd_drive_copy)
 
     v = sub.add_parser("validate-companies", help="check every board token resolves; auto-detect ATS")
     v.add_argument("--companies", default=str(DEFAULT_COMPANIES))
