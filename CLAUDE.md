@@ -20,6 +20,10 @@ and promotes the top rows to "Leads". The pipeline: fetch → first-seen state �
   for applications (decision 0003).
   It and every `.pdf`/`.doc`/`.docx` are gitignored, and the `no-resume-files` pre-commit hook and
   `tests/test_repo_hygiene.py` refuse them. Never force-add, move or copy such a file into a tracked path.
+- **Drive (`gdrive.py`, decision 0003).** The job-search account's sign-in uses `drive.file` only; the service
+  account uses `drive.readonly`. Create files only in the tool's own resumes folder; never delete, trash or move a
+  file. Keep the job-search address, the service account's address, folder IDs and Doc titles or links out of the
+  repo and logs; the token stays in gitignored `state/google/`, and `drive` commands refuse to run in CI.
 - **Public ATS/feed APIs only.** No LinkedIn/Indeed scraping and no HTML scraping. LinkedIn/Indeed coverage comes only from alert
   emails in Alex's own Gmail (read-only).
 - Sheets: read Applications / Archive / Leads. `tracker queue` (`tracker.py`) also reads Applications for
@@ -63,7 +67,8 @@ scripts/cleanup-merged.sh [--apply]  # remove worktrees/branches whose PRs merge
   Register ATS sources in `sources/base.py` and feeds in `sources/aggregators.py`.
 - `filters.py` (title / location / red flags), `state.py` (first-seen and flood guard), `dedupe.py`, `sheets.py`, `run.py`
   (pipeline + cross-source merge), `discovery.py` (suggested boards → GitHub job summary), `tracker.py` (read-only
-  Applications queue for decision 0003), `cli.py`.
+  Applications queue for decision 0003), `gdrive.py` (Drive sign-in, resumes folder, Doc copy for decision 0003),
+  `cli.py`.
 - `scripts/`: the local launchd Workday-only pass (`workday-local.sh`, plist template, installer). CI runs
   `--skip-ats workday` because Cloudflare 429s Workday from GitHub runners; the Mac runs `--ats workday` with
   `state/workday/seen.json`. Also the worktree helpers listed under Commands.

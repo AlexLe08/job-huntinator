@@ -209,7 +209,10 @@ At each stop it says which step is his and in which tab, then waits until he typ
 3. **`tracker queue`:** read-only, with fixture tests, plus an update to `CLAUDE.md`'s Sheets rule for the new reads.
    **Built Dec 31:** `python -m jobscraper tracker queue [--json]`, read-only Sheets scope, Applications tab only,
    refuses to run in CI. Status matching ignores the kind of dash, case and spacing.
-4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist):
+4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist). **Done Jan 1**, apart from
+   the shares that need the new folder: the tracker and master Doc are owned by the job-search account, and the old
+   Resumes folder is shared with it and the service account. The OAuth app was already in production, so no test
+   user was needed.
    - transfer the Job Applications Tracker and the master experiences Doc to the job-search account, and share both
      back to his personal account as Editor;
    - share the personal account's old Resumes folder with the job-search account and the service account as Viewer;
@@ -223,6 +226,10 @@ At each stop it says which step is his and in which tab, then waits until he typ
    exports each old Doc as `.docx` from the archive, and the sign-in uploads it into the new folder as a new Doc, which
    `drive.file` can then reach), README steps (enable the Drive API in
    the existing Cloud project, share with the service account as Viewer), and tests with a fake Drive client.
+   **Built Jan 1:** the sign-in is `python -m jobscraper drive auth` (named under one `drive` command with
+   `setup-folder` and `copy`, rather than `google-auth`), with an optional `.env` guard on which account signs in.
+   `setup-folder --share-with-service-account` makes the share itself. Setup steps are in the README under
+   "Application documents in Drive".
 6. **`export-resume`:** Drive export with the service account, the PDF folder in `.env`, and tests.
 7. **Move `build_resume.py` in:** the script, its rules loaded from the private Doc or the local copy, upload into
    the folder, and tests on a made-up spec.

@@ -192,6 +192,9 @@ python -m jobscraper run [--dry-run] [--no-sheet] [--quiet] [--explain]
 python -m jobscraper validate-companies [--fix] [--all] [--shallow] [--only NAME ...]
 python -m jobscraper gmail-auth path/to/client_secret.json
 python -m jobscraper tracker queue [--json] [--status STATUS]
+python -m jobscraper drive auth path/to/client_secret.json [--token PATH]
+python -m jobscraper drive setup-folder [--name NAME] [--share-with-service-account]
+python -m jobscraper drive copy (--waiting | --doc LINK ...) [--folder ID] [--dry-run]
 ```
 
 `tracker queue` lists Applications rows whose Status is "Resume drafted – not submitted" (company, role, location,
@@ -254,6 +257,37 @@ The scraper never touches LinkedIn or Indeed directly. Instead, it reads the job
 
 These rows link to LinkedIn/Indeed rather than the employer, and have no description, so red-flag checks can't run on them.
 The parser keys on job-view links. If an email redesign breaks it, the feed just returns fewer jobs.
+
+## Application documents in Drive (decision 0003)
+
+Resumes and cover letters for applications live in one Drive folder owned by the job-search Google account. Two
+identities reach it, each with the narrowest access that works:
+
+- **The job-search account**, through a one-time local sign-in with `drive.file`. Google limits that scope to files
+  and folders this tool made, so the tool makes its own folder and creates new Docs there.
+- **The scraper's service account**, with `drive.readonly`, sees only what is shared with it. It reads the old Docs
+  (shared through the old Resumes folder) so they can be copied in.
+
+Nothing here deletes, trashes or moves a file, and the `drive` commands refuse to run in CI because they handle
+application documents. Setup, once, on the Mac:
+
+1. In the Google Cloud project that holds the scraper's service account and the Gmail OAuth client, enable the
+   **Google Drive API**.
+2. Optional guard: add `GOOGLE_DRIVE_ACCOUNT=<the job-search address>` to `.env`. The sign-in then refuses any other
+   Google account.
+3. `python -m jobscraper drive auth path/to/client_secret.json` with the same Desktop OAuth client JSON as
+   `gmail-auth`. In the browser, pick the **job-search account** and approve access to "only the specific Google Drive
+   files you use with this app". The token goes to `state/google/drive-token.json` (gitignored, owner-only).
+4. `python -m jobscraper drive setup-folder --share-with-service-account` makes a folder named "Resumes" in the
+   job-search account's Drive, gives the service account Viewer on it without an email, and prints a
+   `GOOGLE_RESUMES_FOLDER_ID=...` line. Add that line to `.env`. Running it again finds the same folder.
+5. Copy the Docs that are still needed. Applications drafted but not submitted:
+   `python -m jobscraper drive copy --waiting --dry-run`, then again without `--dry-run`. Any other Doc, such as a
+   cover letter: `python -m jobscraper drive copy --doc <link or ID> ...`. Each copy is a new Doc with the same
+   title; the original stays where it is, so update the tracker's Tailored Resume link by hand.
+
+A cloud routine (decision 0003, step 9) can pass the token as raw JSON in `GOOGLE_DRIVE_TOKEN_JSON` instead of the file.
+To revoke the sign-in, remove the app under the job-search account's Google security settings (third-party access).
 
 ## Politeness
 
