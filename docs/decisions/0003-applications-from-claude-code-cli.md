@@ -83,7 +83,7 @@ session in it, in small PRs:
   task. Its credentials (the service account JSON and the Google token) are stored as secrets in the routine's cloud
   environment. The old scheduled task's schedule is paused, not deleted, so Alex can switch back if the
   routine's first week goes badly.
-- **PDFs:** `python -m jobscraper export-resume` exports each resume Doc to PDF through the Drive API with the
+- **PDFs:** `python -m jobscraper drive export` (planned as `export-resume`) exports each resume Doc to PDF through the Drive API with the
   scraper's service account, which gets Viewer on the resumes folder, the master experiences Doc and the private steps Doc only. It also
   reads Docs Alex moved in by hand, which `drive.file` can't see. Each PDF keeps its Doc's title, which
   `build_resume.py` already sets to a clean name such as `Alex_Le_Resume_<Company>_<Role>`. Files go to
@@ -212,7 +212,8 @@ At each stop it says which step is his and in which tab, then waits until he typ
 4. **Move to the job-search account** (mostly Alex's clicks, with a README checklist). **Done Jan 1**, apart from
    the shares that need the new folder: the tracker and master Doc are owned by the job-search account, and the old
    Resumes folder is shared with it and the service account. The OAuth app was already in production, so no test
-   user was needed.
+   user was needed. The last items were done Jan 1 after step 5: the new folder is shared with the service
+   account, and Alex connected the job-search account's Drive in Claude Duet.
    - transfer the Job Applications Tracker and the master experiences Doc to the job-search account, and share both
      back to his personal account as Editor;
    - share the personal account's old Resumes folder with the job-search account and the service account as Viewer;
@@ -229,8 +230,12 @@ At each stop it says which step is his and in which tab, then waits until he typ
    **Built Jan 1:** the sign-in is `python -m jobscraper drive auth` (named under one `drive` command with
    `setup-folder` and `copy`, rather than `google-auth`), with an optional `.env` guard on which account signs in.
    `setup-folder --share-with-service-account` makes the share itself. Setup steps are in the README under
-   "Application documents in Drive".
+   "Application documents in Drive". Alex ran the setup on his Mac on Jan 1 with the Gmail OAuth client file.
 6. **`export-resume`:** Drive export with the service account, the PDF folder in `.env`, and tests.
+   **Built Jan 2:** `python -m jobscraper drive export --waiting | --doc ...`, under the same `drive` command. The
+   service account exports first and the job-search sign-in is the fallback for Docs only the tool can see. PDFs keep
+   the Doc title, go to `job-hunt-docs/` (or `JOB_HUNT_DOCS_DIR`), and replace an older PDF of the same name; a folder
+   inside the repo other than `job-hunt-docs/` is refused.
 7. **Move `build_resume.py` in:** the script, its rules loaded from the private Doc or the local copy, upload into
    the folder, and tests on a made-up spec.
 8. **`/draft-resume`:** the drafting command, reading the private steps, adding the Applications row as today.

@@ -195,6 +195,7 @@ python -m jobscraper tracker queue [--json] [--status STATUS]
 python -m jobscraper drive auth path/to/client_secret.json [--token PATH]
 python -m jobscraper drive setup-folder [--name NAME] [--share-with-service-account]
 python -m jobscraper drive copy (--waiting | --doc LINK ...) [--folder ID] [--dry-run]
+python -m jobscraper drive export (--waiting | --doc LINK ...) [--out DIR] [--json]
 ```
 
 `tracker queue` lists Applications rows whose Status is "Resume drafted – not submitted" (company, role, location,
@@ -285,6 +286,12 @@ application documents. Setup, once, on the Mac:
    `python -m jobscraper drive copy --waiting --dry-run`, then again without `--dry-run`. Any other Doc, such as a
    cover letter: `python -m jobscraper drive copy --doc <link or ID> ...`. Each copy is a new Doc with the same
    title; the original stays where it is, so update the tracker's Tailored Resume link by hand.
+
+6. Save Docs as PDFs for an application: `python -m jobscraper drive export --waiting` (or `--doc <link or ID> ...`).
+   Each PDF keeps its Doc's title as the file name, goes to the gitignored `job-hunt-docs/` folder (or
+   `JOB_HUNT_DOCS_DIR` from `.env`), and replaces an older PDF of the same name, so a re-export picks up edits. The
+   service account exports first; Docs it can't see fall back to the job-search sign-in. `--json` prints the saved
+   paths for a Claude Code session. A folder inside the repo other than `job-hunt-docs/` is refused.
 
 A cloud routine (decision 0003, step 9) can pass the token as raw JSON in `GOOGLE_DRIVE_TOKEN_JSON` instead of the file.
 To revoke the sign-in, remove the app under the job-search account's Google security settings (third-party access).

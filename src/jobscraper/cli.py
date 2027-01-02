@@ -298,6 +298,77 @@ def cmd_drive_setup_folder(args: argparse.Namespace) -> int:
     return 0
 
 
+def _doc_ids_from_args(args: argparse.Namespace, cmd: str) -> tuple[list[str], list[str]] | None:
+    """Doc IDs from --doc and --waiting, deduplicated, plus the links that held no Doc ID. None on a tracker error."""
+    from . import gdrive
+
+    links = list(args.doc or [])
+    if args.waiting:
+        from .tracker import TrackerError, read_applications, waiting_rows
+
+        try:
+            links += [i.resume_link for i in waiting_rows(read_applications()) if i.resume_link]
+        except TrackerError as e:
+            print(f"drive {cmd}: {e}", file=sys.stderr)
+            return None
+    ids, bad = [], []
+    for link in links:
+        doc_id = gdrive.doc_id_from_link(link)
+        (ids if doc_id else bad).append(doc_id or link)
+    for link in bad:
+        print(f"skipped, not a Google Doc link: {link}")
+    return list(dict.fromkeys(ids)), bad
+
+
+def cmd_drive_export(args: argparse.Namespace) -> int:
+    import os
+
+    from . import gdrive
+
+    if not _drive_preflight("export"):
+        return 2
+    out_dir = Path(args.out or os.environ.get(gdrive.PDF_DIR_ENV, "").strip() or ROOT / "job-hunt-docs").expanduser()
+    try:
+        gdrive.check_out_dir(out_dir, ROOT)
+    except gdrive.DriveError as e:
+        print(f"drive export: {e}", file=sys.stderr)
+        return 1
+    found = _doc_ids_from_args(args, "export")
+    if found is None:
+        return 1
+    ids, bad = found
+    if not ids:
+        print("Nothing to export.")
+        return 1 if bad else 0
+    results, failed = [], 0
+    try:
+        with _drive_client() as client:
+            readers = [gdrive.Drive(client, gdrive.service_account_token())]
+            token_path = Path(args.token)
+            if token_path.exists() or os.environ.get(gdrive.TOKEN_ENV):
+                readers.append(gdrive.Drive(client, gdrive.user_access_token(token_path)))
+            for doc_id in ids:
+                try:
+                    r = gdrive.export_pdf_to(readers, doc_id, out_dir)
+                except gdrive.DriveError as e:
+                    failed += 1
+                    print(f"failed {doc_id}: {e}", file=sys.stderr if args.json else sys.stdout)
+                    continue
+                results.append(r)
+                if not args.json:
+                    print(("updated " if r.replaced else "saved ") + str(r.path))
+    except gdrive.DriveError as e:
+        print(f"drive export: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        import json
+
+        print(json.dumps([{"doc_id": r.doc_id, "pdf": str(r.path)} for r in results], indent=2, ensure_ascii=False))
+    else:
+        print(f"{len(results)} exported, {failed} failed.")
+    return 1 if failed else 0
+
+
 def cmd_drive_copy(args: argparse.Namespace) -> int:
     import os
 
@@ -311,22 +382,10 @@ def cmd_drive_copy(args: argparse.Namespace) -> int:
             f"drive copy: set {gdrive.FOLDER_ENV} in .env (from `drive setup-folder`) or pass --folder", file=sys.stderr
         )
         return 1
-    links = list(args.doc or [])
-    if args.waiting:
-        from .tracker import TrackerError, read_applications, waiting_rows
-
-        try:
-            links += [i.resume_link for i in waiting_rows(read_applications()) if i.resume_link]
-        except TrackerError as e:
-            print(f"drive copy: {e}", file=sys.stderr)
-            return 1
-    ids, bad = [], []
-    for link in links:
-        doc_id = gdrive.doc_id_from_link(link)
-        (ids if doc_id else bad).append(doc_id or link)
-    ids = list(dict.fromkeys(ids))
-    for link in bad:
-        print(f"skipped, not a Google Doc link: {link}")
+    found = _doc_ids_from_args(args, "copy")
+    if found is None:
+        return 1
+    ids, bad = found
     if not ids:
         print("Nothing to copy.")
         return 1 if bad else 0
@@ -437,6 +496,13 @@ def build_parser() -> argparse.ArgumentParser:
     dc.add_argument("--dry-run", action="store_true", help="list what would be copied; change nothing")
     dc.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
     dc.set_defaults(func=cmd_drive_copy)
+    de = dsub.add_parser("export", help="save Docs as PDFs named after their titles, in job-hunt-docs/")
+    de.add_argument("--waiting", action="store_true", help="the resumes of applications drafted but not submitted")
+    de.add_argument("--doc", nargs="+", metavar="LINK", help="Google Doc links or IDs, e.g. a cover letter")
+    de.add_argument("--out", help="folder for the PDFs (default: JOB_HUNT_DOCS_DIR from .env, else job-hunt-docs/)")
+    de.add_argument("--json", action="store_true", help="print the saved paths as JSON for a Claude Code session")
+    de.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
+    de.set_defaults(func=cmd_drive_export)
 
     v = sub.add_parser("validate-companies", help="check every board token resolves; auto-detect ATS")
     v.add_argument("--companies", default=str(DEFAULT_COMPANIES))

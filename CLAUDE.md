@@ -22,7 +22,7 @@ and promotes the top rows to "Leads". The pipeline: fetch â†’ first-seen state â
   `tests/test_repo_hygiene.py` refuse them. Never force-add, move or copy such a file into a tracked path.
 - **Drive (`gdrive.py`, decision 0003).** The job-search account's sign-in uses `drive.file` only; the service
   account uses `drive.readonly`. Create files only in the tool's own resumes folder; never delete, trash or move a
-  file. Keep the job-search address, the service account's address, folder IDs and Doc titles or links out of the
+  file. `drive export` writes PDFs only to `job-hunt-docs/` or a folder outside the repo. Keep the job-search address, the service account's address, folder IDs and Doc titles or links out of the
   repo and logs; the token stays in gitignored `state/google/`, and `drive` commands refuse to run in CI.
 - **Public ATS/feed APIs only.** No LinkedIn/Indeed scraping and no HTML scraping. LinkedIn/Indeed coverage comes only from alert
   emails in Alex's own Gmail (read-only).
