@@ -196,6 +196,8 @@ python -m jobscraper drive auth path/to/client_secret.json [--token PATH]
 python -m jobscraper drive setup-folder [--name NAME] [--share-with-service-account]
 python -m jobscraper drive copy (--waiting | --doc LINK ...) [--folder ID] [--dry-run]
 python -m jobscraper drive export (--waiting | --doc LINK ...) [--out DIR] [--json]
+python -m jobscraper resume build SPEC.json [--out DIR] [--no-pdf] [--rules FILE] [--upload] [--folder ID]
+python -m jobscraper resume init-rules [--folder ID]
 ```
 
 `tracker queue` lists Applications rows whose Status is "Resume drafted – not submitted" (company, role, location,
@@ -295,6 +297,26 @@ application documents. Setup, once, on the Mac:
 
 A cloud routine (decision 0003, step 9) can pass the token as raw JSON in `GOOGLE_DRIVE_TOKEN_JSON` instead of the file.
 To revoke the sign-in, remove the app under the job-search account's Google security settings (third-party access).
+
+## Resume builder (decision 0003)
+
+`python -m jobscraper resume build spec.json` builds a resume `.docx` from a JSON spec (format in the docstring of
+`src/jobscraper/resume.py`), checks it against the resume rules and prints a JSON report: `errors` to fix,
+`warnings` to judge, and the page count when LibreOffice (`soffice`) is installed, which also writes a PDF. Output goes
+to `job-hunt-docs/` (or `JOB_HUNT_DOCS_DIR`); keep the spec there too, since it holds contact details. `--upload` then
+uploads the `.docx` as a Google Doc into the resumes folder, only when there are no errors.
+
+The generic rules (two-sentence summary, one-word skill labels, 3 to 5 bullets per job, 3 per project, no portfolio
+link in the header, well-filled wrapped lines, two pages at most) are in the code. Personal rules, such as names,
+schools or employers to leave off, stay out of this public repo, in a private Doc in the resumes folder:
+
+1. `python -m jobscraper resume init-rules` makes the Doc "Resume rules (job-huntinator)" in the resumes folder, so the
+   service account can read it through the folder's share, and prints a `RESUME_RULES_DOC_ID=...` line for `.env`.
+2. Add one rule per line: `ban: <regex> => <message>` for an error, `warn: <regex> => <message>` for a warning, with
+   `-i` after `ban` or `warn` to ignore case.
+
+Each build reads the Doc and keeps a local copy in `state/resume-rules.txt` (gitignored) for when it can't. `--rules
+FILE` uses a local file instead.
 
 ## Politeness
 

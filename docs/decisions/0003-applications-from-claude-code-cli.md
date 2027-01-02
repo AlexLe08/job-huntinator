@@ -238,6 +238,13 @@ At each stop it says which step is his and in which tab, then waits until he typ
    inside the repo other than `job-hunt-docs/` is refused.
 7. **Move `build_resume.py` in:** the script, its rules loaded from the private Doc or the local copy, upload into
    the folder, and tests on a made-up spec.
+   **Built Jan 2:** `src/jobscraper/resume.py` is the Drive script's layout and generic rules, unchanged: for the
+   same spec and rules it writes a `.docx` with the same contents. `python -m jobscraper resume build` adds `--upload` into the
+   resumes folder. The personal rules moved to a private Doc made by `resume init-rules` inside the resumes folder, so
+   the service account reads it through the folder's share and no extra share is needed; they use a one-line
+   `ban:`/`warn:` format instead of JSON because Google Docs turns typed quotes curly. Until step 9 replaces the
+   scheduled task, the task still runs its Drive copy of `build_resume.py`, so a change to one copy must be made in
+   the other too.
 8. **`/draft-resume`:** the drafting command, reading the private steps, adding the Applications row as today.
 9. **Routine:** the lead-screening routine on this repo and its secrets. Alex pauses the old task in the Claude app,
    and deletes it after the routine's first clean week. The old task's Drive connector signs in to his personal

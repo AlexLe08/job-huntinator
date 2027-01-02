@@ -22,7 +22,10 @@ and promotes the top rows to "Leads". The pipeline: fetch → first-seen state �
   `tests/test_repo_hygiene.py` refuse them. Never force-add, move or copy such a file into a tracked path.
 - **Drive (`gdrive.py`, decision 0003).** The job-search account's sign-in uses `drive.file` only; the service
   account uses `drive.readonly`. Create files only in the tool's own resumes folder; never delete, trash or move a
-  file. `drive export` writes PDFs only to `job-hunt-docs/` or a folder outside the repo. Keep the job-search address, the service account's address, folder IDs and Doc titles or links out of the
+  file. `drive export` writes PDFs only to `job-hunt-docs/` or a folder outside the repo.
+- **Resume rules (`resume.py`, `resume_rules.py`).** Only generic rules go in the code. Personal rules (names,
+  schools, employers, phone rules) live in the private rules Doc or `state/resume-rules.txt`, never in the repo,
+  tests or fixtures; tests use made-up specs and rules. Keep the job-search address, the service account's address, folder IDs and Doc titles or links out of the
   repo and logs; the token stays in gitignored `state/google/`, and `drive` commands refuse to run in CI.
 - **Public ATS/feed APIs only.** No LinkedIn/Indeed scraping and no HTML scraping. LinkedIn/Indeed coverage comes only from alert
   emails in Alex's own Gmail (read-only).
@@ -68,6 +71,7 @@ scripts/cleanup-merged.sh [--apply]  # remove worktrees/branches whose PRs merge
 - `filters.py` (title / location / red flags), `state.py` (first-seen and flood guard), `dedupe.py`, `sheets.py`, `run.py`
   (pipeline + cross-source merge), `discovery.py` (suggested boards → GitHub job summary), `tracker.py` (read-only
   Applications queue for decision 0003), `gdrive.py` (Drive sign-in, resumes folder, Doc copy for decision 0003),
+  `resume.py` + `resume_rules.py` (resume builder moved from Drive, personal rules from a private Doc),
   `cli.py`.
 - `scripts/`: the local launchd Workday-only pass (`workday-local.sh`, plist template, installer). CI runs
   `--skip-ats workday` because Cloudflare 429s Workday from GitHub runners; the Mac runs `--ats workday` with

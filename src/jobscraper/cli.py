@@ -414,6 +414,109 @@ def cmd_drive_copy(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _rules_fetcher(client, token_path: Path):
+    """Reads the private rules Doc as text: the service account first, then the job-search sign-in."""
+    import os
+
+    from . import gdrive
+
+    def fetch(doc_id: str) -> str:
+        readers = [gdrive.Drive(client, gdrive.service_account_token())]
+        if token_path.exists() or os.environ.get(gdrive.TOKEN_ENV):
+            readers.append(gdrive.Drive(client, gdrive.user_access_token(token_path)))
+        last: Exception | None = None
+        for reader in readers:
+            try:
+                return reader.export_text(doc_id)
+            except (FetchError, gdrive.DriveError) as e:
+                last = e
+        raise gdrive.DriveError(f"no signed-in identity can read the rules Doc: {last}")
+
+    return fetch
+
+
+def cmd_resume_build(args: argparse.Namespace) -> int:
+    import json
+    import os
+
+    from . import gdrive
+    from .resume_rules import RulesError, load_rules
+
+    if not _resume_preflight():
+        return 2
+    try:
+        spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        print(json.dumps({"ok": False, "errors": [f"Bad spec: {e}"]}))
+        return 2
+    out_dir = Path(args.out or os.environ.get(gdrive.PDF_DIR_ENV, "").strip() or ROOT / "job-hunt-docs").expanduser()
+    token_path = Path(args.token)
+    try:
+        gdrive.check_out_dir(out_dir, ROOT)
+        with _drive_client() as client:
+            rules, notes = load_rules(ROOT, args.rules, None if args.rules else _rules_fetcher(client, token_path))
+            from .resume import build
+
+            report = build(spec, str(out_dir), make_pdf=not args.no_pdf, rules=rules)
+            report["rules"] = rules.source
+            report["warnings"] = notes + report["warnings"]
+            if args.upload:
+                if not report["ok"]:
+                    report["warnings"].append("Not uploaded: fix the errors first.")
+                else:
+                    folder_id = args.folder or os.environ.get(gdrive.FOLDER_ENV, "").strip()
+                    if not folder_id:
+                        raise gdrive.DriveError(f"set {gdrive.FOLDER_ENV} in .env or pass --folder to upload")
+                    writer = gdrive.Drive(client, gdrive.user_access_token(token_path))
+                    doc = writer.upload_as_doc(report["upload"]["title"], Path(report["docx"]).read_bytes(), folder_id)
+                    report["doc"] = {"id": doc["id"], "link": doc.get("webViewLink", "")}
+    except (RulesError, gdrive.DriveError, FetchError, OSError) as e:
+        print(json.dumps({"ok": False, "errors": [str(e)]}))
+        return 1
+    print(json.dumps(report, indent=1, ensure_ascii=False))
+    return 0 if report["ok"] else 1
+
+
+def _resume_preflight() -> bool:
+    from .tracker import in_ci
+
+    if in_ci():
+        print("resume commands handle Alex's application documents, so they don't run in CI.", file=sys.stderr)
+        return False
+    load_dotenv(ROOT / ".env")
+    return True
+
+
+def cmd_resume_init_rules(args: argparse.Namespace) -> int:
+    import os
+
+    from . import gdrive
+    from .resume_rules import RULES_DOC_ENV, RULES_DOC_NAME, STARTER_TEXT
+
+    if not _resume_preflight():
+        return 2
+    folder_id = args.folder or os.environ.get(gdrive.FOLDER_ENV, "").strip()
+    if not folder_id:
+        print(f"resume init-rules: set {gdrive.FOLDER_ENV} in .env (from `drive setup-folder`)", file=sys.stderr)
+        return 1
+    try:
+        with _drive_client() as client:
+            drive = gdrive.Drive(client, gdrive.user_access_token(Path(args.token)))
+            found = drive.find_files(RULES_DOC_NAME, gdrive.DOC_MIME, folder_id)
+            if found:
+                doc, made = found[0], False
+            else:
+                doc = drive.upload_as_doc(RULES_DOC_NAME, STARTER_TEXT.encode(), folder_id, "text/plain")
+                made = True
+    except (gdrive.DriveError, FetchError) as e:
+        print(f"resume init-rules: {e}", file=sys.stderr)
+        return 1
+    print(("Made" if made else "Found") + f" the Doc {RULES_DOC_NAME!r} in the resumes folder.")
+    print("The service account can read it through the folder's share. Add your rules to it, then add to .env:")
+    print(f"{RULES_DOC_ENV}={doc['id']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="jobscraper", description="Poll public ATS job boards for fresh frontend roles.")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -503,6 +606,24 @@ def build_parser() -> argparse.ArgumentParser:
     de.add_argument("--json", action="store_true", help="print the saved paths as JSON for a Claude Code session")
     de.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
     de.set_defaults(func=cmd_drive_export)
+
+    rs = sub.add_parser("resume", help="build resumes from a JSON spec (local use only, never in CI)")
+    rsub = rs.add_subparsers(dest="resume_cmd", required=True)
+    rb = rsub.add_parser(
+        "build", help="build a resume .docx (and .pdf with LibreOffice) and check it against the rules"
+    )
+    rb.add_argument("spec", help="path to the resume spec JSON (keep it in job-hunt-docs/ or outside the repo)")
+    rb.add_argument("--out", help="output folder (default: JOB_HUNT_DOCS_DIR from .env, else job-hunt-docs/)")
+    rb.add_argument("--no-pdf", action="store_true", help="skip the LibreOffice PDF and page count")
+    rb.add_argument("--rules", help="a local rules file instead of the private rules Doc")
+    rb.add_argument("--upload", action="store_true", help="upload the .docx as a Google Doc into the resumes folder")
+    rb.add_argument("--folder", help="folder ID for --upload (default: GOOGLE_RESUMES_FOLDER_ID from .env)")
+    rb.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
+    rb.set_defaults(func=cmd_resume_build)
+    ri = rsub.add_parser("init-rules", help="make the private rules Doc in the resumes folder and print its ID")
+    ri.add_argument("--folder", help="folder ID (default: GOOGLE_RESUMES_FOLDER_ID from .env)")
+    ri.add_argument("--token", default=str(DRIVE_TOKEN_PATH))
+    ri.set_defaults(func=cmd_resume_init_rules)
 
     v = sub.add_parser("validate-companies", help="check every board token resolves; auto-detect ATS")
     v.add_argument("--companies", default=str(DEFAULT_COMPANIES))
