@@ -134,7 +134,12 @@ class Drive:
         return (data.get("user") or {}).get("emailAddress", "")
 
     def find_folders(self, name: str) -> list[dict]:
-        q = f"mimeType={_q_literal(FOLDER_MIME)} and name={_q_literal(name)} and trashed=false"
+        return self.find_files(name, FOLDER_MIME)
+
+    def find_files(self, name: str, mime: str, parent_id: str | None = None) -> list[dict]:
+        q = f"mimeType={_q_literal(mime)} and name={_q_literal(name)} and trashed=false"
+        if parent_id:
+            q += f" and {_q_literal(parent_id)} in parents"
         params = urlencode({"q": q, "fields": "files(id,name)", "spaces": "drive"})
         return self.client.get_json(f"{API}/files?{params}", headers=self.headers).get("files", [])
 
@@ -158,15 +163,18 @@ class Drive:
         headers = {**self.headers, "Accept": "*/*"}
         return self.client.request("GET", f"{API}/files/{file_id}/export?{params}", headers=headers).content
 
-    def upload_as_doc(self, name: str, docx: bytes, parent_id: str) -> dict:
-        """Upload .docx bytes as a new Google Doc in `parent_id` (multipart upload)."""
+    def export_text(self, file_id: str) -> str:
+        return self.export(file_id, "text/plain").decode("utf-8-sig")
+
+    def upload_as_doc(self, name: str, docx: bytes, parent_id: str, content_mime: str = DOCX_MIME) -> dict:
+        """Upload .docx (or `content_mime`) bytes as a new Google Doc in `parent_id` (multipart upload)."""
         boundary = "jobhuntinator-" + uuid.uuid4().hex
         meta = json.dumps({"name": name, "mimeType": DOC_MIME, "parents": [parent_id]}).encode()
         body = b"".join(
             [
                 f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode(),
                 meta,
-                f"\r\n--{boundary}\r\nContent-Type: {DOCX_MIME}\r\n\r\n".encode(),
+                f"\r\n--{boundary}\r\nContent-Type: {content_mime}\r\n\r\n".encode(),
                 docx,
                 f"\r\n--{boundary}--\r\n".encode(),
             ]
