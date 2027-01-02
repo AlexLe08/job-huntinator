@@ -34,6 +34,8 @@ UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 DOC_MIME = "application/vnd.google-apps.document"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PDF_MIME = "application/pdf"
+PDF_DIR_ENV = "JOB_HUNT_DOCS_DIR"  # where exported PDFs go; default job-hunt-docs/ in the repo (gitignored)
 DEFAULT_FOLDER_NAME = "Resumes"
 TOKEN_ENV = "GOOGLE_DRIVE_TOKEN_JSON"  # raw token JSON, for a cloud routine's secrets; overrides the token file
 FOLDER_ENV = "GOOGLE_RESUMES_FOLDER_ID"
@@ -146,7 +148,13 @@ class Drive:
         return self.client.get_json(f"{API}/files/{file_id}?{params}", headers=self.headers)
 
     def export_docx(self, file_id: str) -> bytes:
-        params = urlencode({"mimeType": DOCX_MIME})
+        return self.export(file_id, DOCX_MIME)
+
+    def export_pdf(self, file_id: str) -> bytes:
+        return self.export(file_id, PDF_MIME)
+
+    def export(self, file_id: str, mime: str) -> bytes:
+        params = urlencode({"mimeType": mime})
         headers = {**self.headers, "Accept": "*/*"}
         return self.client.request("GET", f"{API}/files/{file_id}/export?{params}", headers=headers).content
 
@@ -222,3 +230,67 @@ def copy_doc(reader: Drive, writer: Drive, doc_id: str, folder_id: str) -> CopyR
     new = writer.upload_as_doc(meta["name"], reader.export_docx(doc_id), folder_id)
     log.info("copied doc %s to %s", doc_id, new.get("id"))
     return CopyResult(doc_id, new["id"], new.get("webViewLink", ""))
+
+
+# ------------------------------------------------------------------ PDF export
+
+
+_UNSAFE = re.compile(r"[^\w.\-]+")
+
+
+def safe_filename(title: str) -> str:
+    """A Doc title as a file name: runs of anything but letters, digits, '.', '-' and '_' become one '_'."""
+    name = _UNSAFE.sub("_", title or "").strip("._")
+    return name[:150] or "document"
+
+
+@dataclass(frozen=True)
+class ExportResult:
+    doc_id: str
+    path: Path
+    replaced: bool
+
+
+def export_pdf_to(readers: list[Drive], doc_id: str, out_dir: Path) -> ExportResult:
+    """Save one Google Doc as `<out_dir>/<title>.pdf`, keeping the Doc's title as the file name.
+
+    Each reader is tried in order, so the service account can export Docs shared with it, and the job-search sign-in
+    can export Docs the tool made. A PDF with the same name is replaced, so a re-export picks up edits."""
+    last: Exception | None = None
+    for reader in readers:
+        try:
+            meta = reader.get(doc_id)
+            if meta.get("mimeType") != DOC_MIME:
+                raise DriveError(f"{doc_id} is not a Google Doc")
+            if meta.get("trashed"):
+                raise DriveError(f"{doc_id} is in the trash")
+            pdf = reader.export_pdf(doc_id)
+        except DriveError:
+            raise
+        except Exception as e:  # noqa: BLE001 - a 403/404 for one identity; try the next
+            last = e
+            continue
+        if not pdf.startswith(b"%PDF"):
+            raise DriveError(f"export of {doc_id} did not return a PDF")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / (safe_filename(meta["name"]) + ".pdf")
+        replaced = path.exists()
+        path.write_bytes(pdf)
+        log.info("exported doc %s (%d bytes)", doc_id, len(pdf))
+        return ExportResult(doc_id, path, replaced)
+    raise DriveError(f"no signed-in identity can read {doc_id}: {last}")
+
+
+def check_out_dir(out_dir: Path, repo_root: Path) -> None:
+    """Refuse a folder inside the repo unless git ignores it, so PDFs can't end up in a commit."""
+    import subprocess
+
+    out_dir = out_dir.resolve()
+    try:
+        rel = out_dir.relative_to(repo_root.resolve())
+    except ValueError:
+        return  # outside the repo
+    probe = (rel / "probe.pdf").as_posix() if rel.parts else "probe.pdf"
+    ignored = subprocess.run(["git", "check-ignore", "-q", "--no-index", probe], cwd=repo_root).returncode == 0
+    if not rel.parts or not ignored or rel.parts[0] != "job-hunt-docs":
+        raise DriveError(f"{out_dir} is inside the repo but not under the gitignored job-hunt-docs/ folder")

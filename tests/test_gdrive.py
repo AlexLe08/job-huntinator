@@ -28,6 +28,7 @@ class FakeDrive:
         self.permissions = []
         self.uploads = []
         self.calls = []
+        self.hidden = set()  # file IDs this identity can't see
         self._n = 0
 
     def _new_id(self):
@@ -62,9 +63,15 @@ class FakeDrive:
             self.permissions.append((path.split("/")[4], json.loads(request.content), q))
             return httpx.Response(200, json={"id": "perm1"})
         if path.endswith("/export"):
+            if path.split("/")[4] in self.hidden:
+                return httpx.Response(404)
+            if q["mimeType"] == gdrive.PDF_MIME:
+                return httpx.Response(200, content=b"%PDF-1.7 fake")
             assert q["mimeType"] == DOCX_MIME
             return httpx.Response(200, content=b"PK-fake-docx")
         if path.startswith("/drive/v3/files/"):
+            if path.rsplit("/", 1)[1] in self.hidden:
+                return httpx.Response(404)
             f = self.files.get(path.rsplit("/", 1)[1])
             return httpx.Response(200, json={**f, "trashed": False}) if f else httpx.Response(404)
         if path == "/upload/drive/v3/files":
@@ -238,3 +245,76 @@ def test_drive_copy_needs_a_folder(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_dotenv", lambda path: None)
     assert cli.main(["drive", "copy", "--doc", OLD_DOC]) == 1
     assert gdrive.FOLDER_ENV in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ step 6: PDF export
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Alex_Le_Resume_Acme_Frontend_Engineer", "Alex_Le_Resume_Acme_Frontend_Engineer"),
+        ("Alex Le Resume – Acme / Frontend", "Alex_Le_Resume_Acme_Frontend"),
+        ("../../etc/passwd", "etc_passwd"),
+        ("", "document"),
+    ],
+)
+def test_safe_filename(title, expected):
+    assert gdrive.safe_filename(title) == expected
+
+
+def test_export_pdf_keeps_the_doc_title(drive, tmp_path):
+    r = gdrive.export_pdf_to([drive], OLD_DOC, tmp_path / "out")
+    assert r.path == tmp_path / "out" / "Alex_Le_Resume_Acme_Frontend_Engineer.pdf"
+    assert r.path.read_bytes().startswith(b"%PDF") and not r.replaced
+    again = gdrive.export_pdf_to([drive], OLD_DOC, tmp_path / "out")
+    assert again.replaced and again.path == r.path
+
+
+def test_export_falls_back_to_the_next_identity(fake, tmp_path):
+    hidden = FakeDrive()
+    hidden.hidden.add(OLD_DOC)
+    c1 = PoliteClient(delay=0, retries=0, transport=httpx.MockTransport(hidden.handler))
+    c2 = PoliteClient(delay=0, retries=0, transport=httpx.MockTransport(fake.handler))
+    r = gdrive.export_pdf_to([Drive(c1, "sa"), Drive(c2, "user")], OLD_DOC, tmp_path)
+    assert r.path.name == "Alex_Le_Resume_Acme_Frontend_Engineer.pdf"
+    with pytest.raises(DriveError, match="no signed-in identity"):
+        gdrive.export_pdf_to([Drive(c1, "sa")], OLD_DOC, tmp_path)
+
+
+def test_export_refuses_non_docs(drive, tmp_path):
+    with pytest.raises(DriveError, match="not a Google Doc"):
+        gdrive.export_pdf_to([drive], OTHER_DOC, tmp_path)
+
+
+def test_out_dir_must_be_gitignored_when_inside_the_repo(tmp_path):
+    gdrive.check_out_dir(cli.ROOT / "job-hunt-docs", cli.ROOT)
+    gdrive.check_out_dir(cli.ROOT / "job-hunt-docs" / "acme", cli.ROOT)
+    gdrive.check_out_dir(tmp_path, cli.ROOT)  # outside the repo is fine
+    for bad in (cli.ROOT, cli.ROOT / "docs", cli.ROOT / "state"):
+        with pytest.raises(DriveError, match="job-hunt-docs"):
+            gdrive.check_out_dir(bad, cli.ROOT)
+
+
+def test_drive_export_refuses_ci(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert cli.main(["drive", "export", "--waiting"]) == 2
+    assert "CI" in capsys.readouterr().err
+
+
+def test_drive_export_cli_writes_pdfs_and_json(monkeypatch, capsys, tmp_path, fake):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv(gdrive.TOKEN_ENV, raising=False)
+    monkeypatch.setattr(cli, "load_dotenv", lambda path: None)
+    monkeypatch.setattr(gdrive, "service_account_token", lambda: "sa")
+    monkeypatch.setattr(
+        cli, "_drive_client", lambda: PoliteClient(delay=0, retries=0, transport=httpx.MockTransport(fake.handler))
+    )
+    out = tmp_path / "pdfs"
+    code = cli.main(
+        ["drive", "export", "--doc", OLD_DOC, "--out", str(out), "--json", "--token", str(tmp_path / "none")]
+    )
+    assert code == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data == [{"doc_id": OLD_DOC, "pdf": str(out / "Alex_Le_Resume_Acme_Frontend_Engineer.pdf")}]
