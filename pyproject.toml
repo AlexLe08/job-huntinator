@@ -15,7 +15,7 @@ dependencies = [
   "google-auth-oauthlib>=1.2",  # only for the one-time local `gmail-auth` helper
   "requests>=2.31",             # google-auth token refresh transport
   "python-docx>=1.1",           # resume builder (decision 0003 step 7)
-  "Pillow>=10",                 # resume builder: text widths for the line-wrap check
+  "fonttools>=4.60.2",          # resume builder: text widths for the line-wrap check
 ]
 
 [project.optional-dependencies]

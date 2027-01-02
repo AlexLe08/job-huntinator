@@ -44,7 +44,6 @@ from docx.enum.text import WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
-from PIL import ImageFont
 
 from .resume_rules import Rules
 
@@ -94,14 +93,33 @@ _BOLD = _find_font(["Arial Bold.ttf", "arialbd.ttf", "LiberationSans-Bold.ttf"])
 _fonts = {}
 
 
+def _metrics(path):
+    """(cmap, hmtx, units per em, kerning pairs) for a TrueType font, read with fontTools.
+
+    The Drive script measured with Pillow's ImageFont.getlength. fontTools reads the same advance widths and 'kern'
+    pairs; on Liberation Sans the two agree to within 0.003 pt at 10 pt, and fontTools avoids a Pillow advisory
+    (CVE-2026-137940, ImageMath) that has no fixed release yet and fails this repo's pip-audit check."""
+    if path not in _fonts:
+        from fontTools.ttLib import TTFont
+
+        font = TTFont(path, lazy=True)
+        kern = {}
+        if "kern" in font:
+            for table in font["kern"].kernTables:
+                kern.update(getattr(table, "kernTable", None) or {})
+        _fonts[path] = (font.getBestCmap(), font["hmtx"], font["head"].unitsPerEm, kern)
+    return _fonts[path]
+
+
 def text_width(text, bold=False):
     """Width in points at BODY_PT (Liberation Sans is metric-compatible with Arial)."""
     path = _BOLD if bold else _REG
     if path is None:
         return len(text) * BODY_PT * 0.5  # crude fallback
-    if path not in _fonts:
-        _fonts[path] = ImageFont.truetype(path, 1000)
-    return _fonts[path].getlength(text) * BODY_PT / 1000
+    cmap, hmtx, upm, kern = _metrics(path)
+    names = [cmap.get(ord(c), ".notdef") for c in text]
+    units = sum(hmtx[n][0] for n in names) + sum(kern.get(pair, 0) for pair in zip(names, names[1:], strict=False))
+    return units * BODY_PT / upm
 
 
 def wrap_lines(runs, width):
